@@ -52,6 +52,10 @@ export interface CaregiverSettingsData {
   theme: {
     mode: 'dark' | 'light' | 'high-contrast';
   };
+  aiControl?: {
+    use1dCnn: boolean;
+    minConfidence: number;
+  };
 }
 
 class ApiService {
@@ -271,6 +275,79 @@ class ApiService {
   getDatasetExportUrl(): string {
     return `${API_BASE_URL}/dataset/export`;
   }
+
+  // ==========================================
+  // PERSONALIZED RECOMMENDATIONS (SASRec + UX/LLM)
+  // ==========================================
+  async getPersonalizedNeeds(limit: number = 4, hour?: number): Promise<RecommendedNeedsResponse> {
+    try {
+      const hParam = hour !== undefined ? `&hour=${hour}` : '';
+      const res = await fetch(`${API_BASE_URL}/recommendations/needs?limit=${limit}${hParam}`);
+      const json = await res.json();
+      if (json.success && Array.isArray(json.suggestions)) {
+        return json;
+      }
+    } catch (err) {
+      console.warn('API getPersonalizedNeeds fallback:', err);
+    }
+    return { ready: false, suggestions: [] };
+  }
+
+  async getKeyboardRecommendations(text: string, hour?: number): Promise<KeyboardRecommendResponse> {
+    try {
+      const res = await fetch(`${API_BASE_URL}/recommendations/keyboard`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text, hour })
+      });
+      const json = await res.json();
+      if (json.success) {
+        return {
+          source: json.source || 'ux+general',
+          wordSuggestions: json.wordSuggestions || [],
+          sentenceSuggestions: json.sentenceSuggestions || []
+        };
+      }
+    } catch (err) {
+      console.warn('API getKeyboardRecommendations fallback:', err);
+    }
+    return { source: 'offline-fallback', wordSuggestions: [], sentenceSuggestions: [] };
+  }
+
+  async getModelReports(): Promise<{ cnn: any; sasrec: any } | null> {
+    try {
+      const res = await fetch(`${API_BASE_URL}/recommendations/models`);
+      const json = await res.json();
+      return json.success ? { cnn: json.cnn, sasrec: json.sasrec } : null;
+    } catch {
+      return null;
+    }
+  }
+}
+
+export interface RecommendedNeed {
+  id: string;
+  category: string;
+  label: string;
+  speechText: string;
+  icon: string;
+  score: number;
+  sasrecProb: number;
+  reason: string;
+}
+
+export interface RecommendedNeedsResponse {
+  ready: boolean;
+  modelName?: string;
+  trainedAt?: string;
+  targetHour?: number;
+  suggestions: RecommendedNeed[];
+}
+
+export interface KeyboardRecommendResponse {
+  source: string;
+  wordSuggestions: string[];
+  sentenceSuggestions: string[];
 }
 
 export interface DatasetStats {

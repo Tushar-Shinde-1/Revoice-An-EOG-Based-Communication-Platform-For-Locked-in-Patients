@@ -81,6 +81,17 @@ const SettingsSchema = new mongoose.Schema({
       enum: ['dark', 'light', 'high-contrast'],
       default: 'dark'
     }
+  },
+  // AI Classification Mode (Caregiver Toggle: Direct Signal vs 1D CNN)
+  aiControl: {
+    use1dCnn: {
+      type: Boolean,
+      default: false
+    },
+    minConfidence: {
+      type: Number,
+      default: 0.65
+    }
   }
 }, {
   timestamps: true

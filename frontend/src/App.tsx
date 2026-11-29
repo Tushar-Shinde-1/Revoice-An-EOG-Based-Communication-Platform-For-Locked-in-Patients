@@ -13,6 +13,7 @@ import { eyeInputManager } from './services/eyeInputManager';
 import type { EyeGestureEvent } from './services/eyeInputManager';
 import { speechService } from './services/speechService';
 import { socketService } from './services/socketService';
+import { apiService } from './services/apiService';
 import { DailyCommunication } from './components/DailyCommunication';
 import { KeyboardAssistant } from './components/KeyboardAssistant';
 import { GamesSection } from './components/GamesSection';
@@ -37,6 +38,8 @@ export const App: React.FC = () => {
   const [lastGesture, setLastGesture] = useState<string | null>(null);
   const [gestureFlash, setGestureFlash] = useState<string | null>(null);
   const [saccadeStats, setSaccadeStats] = useState({ left: 0, right: 0, blinks: 0 });
+  const [use1dCnn, setUse1dCnn] = useState<boolean>(eyeInputManager.getStatus().use1dCnn);
+  const [lastClassificationTag, setLastClassificationTag] = useState<string | null>(null);
 
   // Caregiver Modals
   const [isHealthOpen, setIsHealthOpen] = useState<boolean>(false);
@@ -53,6 +56,11 @@ export const App: React.FC = () => {
     const { gesture } = event;
     setLastGesture(gesture);
     setGestureFlash(gesture);
+    setLastClassificationTag(
+      event.classifiedBy === '1d-cnn' && event.confidence !== undefined
+        ? `1D CNN (${Math.round(event.confidence * 100)}%)`
+        : 'Direct'
+    );
     setTimeout(() => setGestureFlash(null), 500);
 
     // Relay to socket for live caregiver view
@@ -85,10 +93,19 @@ export const App: React.FC = () => {
     }
   }, [activeItemCount]);
 
-  // Subscribe to eye input manager
+  // Subscribe to eye input manager + sync caretaker 1D CNN toggle from backend settings
   useEffect(() => {
     const unsubscribe = eyeInputManager.subscribe(handleEyeGesture);
-    return () => unsubscribe();
+    const unsubMode = eyeInputManager.subscribeMode((enabled) => setUse1dCnn(enabled));
+    apiService.getSettings().then((s) => {
+      if (s?.aiControl) {
+        eyeInputManager.setClassificationMode(s.aiControl.use1dCnn, s.aiControl.minConfidence);
+      }
+    });
+    return () => {
+      unsubscribe();
+      unsubMode();
+    };
   }, [handleEyeGesture]);
 
   // Subscribe to unread requests count for caregiver badge
@@ -254,6 +271,18 @@ export const App: React.FC = () => {
           `}>
             {lastGesture || 'READY (WAITING FOR EYE GESTURE)'}
           </div>
+
+          <button
+            onClick={() => setIsSettingsOpen(true)}
+            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer transition-all ${
+              use1dCnn
+                ? 'bg-purple-500/20 text-purple-300 border-purple-500/40'
+                : 'bg-slate-900 text-cyan-300 border-slate-700'
+            }`}
+            title="Change in Caregiver Settings"
+          >
+            {use1dCnn ? `🧠 1D CNN${lastClassificationTag?.startsWith('1D CNN') ? ` · ${lastClassificationTag.replace('1D CNN ', '')}` : ''}` : '⚡ Direct Signal'}
+          </button>
 
           <div className="text-[11px] text-slate-500 hidden lg:block">
             (Single Blinks: <span className="text-emerald-400">Safely Suppressed</span>)

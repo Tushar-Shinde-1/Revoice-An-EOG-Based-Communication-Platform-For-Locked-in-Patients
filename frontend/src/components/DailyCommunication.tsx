@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { speechService } from '../services/speechService';
 import { apiService } from '../services/apiService';
-import type { PatientRequestData } from '../services/apiService';
+import type { PatientRequestData, RecommendedNeed } from '../services/apiService';
 
 export interface CategoryItem {
   id: string;
@@ -156,6 +156,20 @@ export const DailyCommunication: React.FC<DailyCommunicationProps> = ({
 }) => {
   const [activeCategoryIndex, setActiveCategoryIndex] = useState<number>(0);
   const [selectedNotification, setSelectedNotification] = useState<string | null>(null);
+  const [suggestedNeeds, setSuggestedNeeds] = useState<RecommendedNeed[]>([]);
+  const [modelTag, setModelTag] = useState<string>('TimeAwareSASRec');
+
+  const loadPersonalizedNeeds = async () => {
+    const res = await apiService.getPersonalizedNeeds(4);
+    if (res.ready && res.suggestions.length > 0) {
+      setSuggestedNeeds(res.suggestions);
+      if (res.modelName) setModelTag(res.modelName);
+    }
+  };
+
+  useEffect(() => {
+    loadPersonalizedNeeds();
+  }, []);
 
   // Compute active list
   const currentItems = isSubMenu
@@ -165,27 +179,37 @@ export const DailyCommunication: React.FC<DailyCommunicationProps> = ({
       ]
     : CATEGORIES;
 
+  const mainItemCount = suggestedNeeds.length + CATEGORIES.length;
+
   // Inform parent of current item count for navigation bounds
   useEffect(() => {
-    activeItemCount(currentItems.length);
-  }, [isSubMenu, activeCategoryIndex, currentItems.length, activeItemCount]);
+    activeItemCount(isSubMenu ? currentItems.length : mainItemCount);
+  }, [isSubMenu, activeCategoryIndex, currentItems.length, mainItemCount, activeItemCount]);
 
   // Handle selection (Triple Blink trigger)
   useEffect(() => {
     if (!triggerSelect) return;
 
     if (!isSubMenu) {
-      // We are in main category list -> Enter sub-menu
-      const chosenCategory = CATEGORIES[focusedIndex];
-      if (chosenCategory) {
-        if (chosenCategory.id === 'sos') {
-          // Trigger Emergency immediately
-          handleEmergencySOS();
-        } else {
-          setActiveCategoryIndex(focusedIndex);
-          onEnterSubMenu();
-          speechService.playSelectionTone();
-          speechService.speak(`${chosenCategory.label} menu opened.`);
+      if (focusedIndex < suggestedNeeds.length) {
+        // Direct 1-step SASRec Personalized Quick Need
+        const rec = suggestedNeeds[focusedIndex];
+        if (rec) {
+          triggerAction(rec.category, rec.label, rec.speechText);
+        }
+      } else {
+        // Main category list -> Enter sub-menu
+        const catIdx = focusedIndex - suggestedNeeds.length;
+        const chosenCategory = CATEGORIES[catIdx];
+        if (chosenCategory) {
+          if (chosenCategory.id === 'sos') {
+            handleEmergencySOS();
+          } else {
+            setActiveCategoryIndex(catIdx);
+            onEnterSubMenu();
+            speechService.playSelectionTone();
+            speechService.speak(`${chosenCategory.label} menu opened.`);
+          }
         }
       }
     } else {
@@ -236,6 +260,7 @@ export const DailyCommunication: React.FC<DailyCommunicationProps> = ({
     };
 
     await apiService.createRequest(reqData);
+    loadPersonalizedNeeds();
     setTimeout(() => setSelectedNotification(null), 4000);
   };
 
@@ -263,12 +288,55 @@ export const DailyCommunication: React.FC<DailyCommunicationProps> = ({
         </div>
       )}
 
-      {/* Main Categories Grid */}
+      {/* Main Categories Grid + Personalized SASRec Bar */}
       {!isSubMenu ? (
-        <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-4 gap-4 md:gap-6 flex-1 items-stretch">
-          {CATEGORIES.map((cat, idx) => {
-            const isFocused = focusedIndex === idx;
-            const isSOS = cat.id === 'sos';
+        <div className="flex flex-col gap-5 flex-1">
+          {suggestedNeeds.length > 0 && (
+            <div className="p-3.5 rounded-2xl bg-gradient-to-r from-cyan-950/40 via-slate-900/70 to-purple-950/40 border border-cyan-500/30">
+              <div className="flex items-center justify-between mb-2.5 px-1">
+                <span className="text-xs md:text-sm font-bold text-cyan-300 flex items-center gap-1.5">
+                  <Sparkles size={14} className="text-amber-400" />
+                  Personalized Quick Needs ({modelTag})
+                </span>
+                <span className="text-[11px] text-slate-400">
+                  1-Step Eye Select • Reduces eye movements
+                </span>
+              </div>
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                {suggestedNeeds.map((rec, idx) => {
+                  const isFocused = focusedIndex === idx;
+                  return (
+                    <button
+                      key={rec.id}
+                      onClick={() => triggerAction(rec.category, rec.label, rec.speechText)}
+                      className={`
+                        relative p-3 rounded-xl border-2 text-left flex items-center gap-3 cursor-pointer transition-all
+                        bg-slate-900/80 border-cyan-500/30 hover:border-cyan-400
+                        ${isFocused ? 'eye-focus-active !border-cyan-300 scale-[1.02]' : ''}
+                      `}
+                    >
+                      {isFocused && (
+                        <div className="absolute -top-2.5 right-2 px-2 py-0.5 rounded-full bg-cyan-400 text-slate-950 font-black text-[10px] uppercase tracking-wider shadow">
+                          Quick Select
+                        </div>
+                      )}
+                      <span className="text-2xl md:text-3xl shrink-0">{rec.icon}</span>
+                      <div className="min-w-0">
+                        <div className="text-sm font-bold text-white truncate">{rec.label}</div>
+                        <div className="text-[11px] text-cyan-300/80 truncate">{rec.reason}</div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-4 gap-4 md:gap-6 flex-1 items-stretch">
+            {CATEGORIES.map((cat, idx) => {
+              const effectiveIdx = suggestedNeeds.length + idx;
+              const isFocused = focusedIndex === effectiveIdx;
+              const isSOS = cat.id === 'sos';
 
             return (
               <div
@@ -322,6 +390,7 @@ export const DailyCommunication: React.FC<DailyCommunicationProps> = ({
               </div>
             );
           })}
+          </div>
         </div>
       ) : (
         /* Sub-Menu Items Grid */

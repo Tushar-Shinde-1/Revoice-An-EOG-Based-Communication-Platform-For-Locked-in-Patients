@@ -2,12 +2,16 @@
 // Handles: Left, Right, Double Blink, Triple Blink (Strictly filters out single blinks)
 // Supports: Web Bluetooth (BLE), Web Serial (USB), and Simulated / Keyboard Input
 
+import { cnnClassifier } from './cnnClassifier';
+
 export type EyeGesture = 'LOOK_LEFT' | 'LOOK_RIGHT' | 'DOUBLE_BLINK' | 'TRIPLE_BLINK';
 
 export interface EyeGestureEvent {
   gesture: EyeGesture;
   timestamp: number;
   source: 'ble' | 'serial' | 'simulator' | 'keyboard';
+  classifiedBy?: 'direct' | '1d-cnn';
+  confidence?: number;
 }
 
 export type GestureListener = (event: EyeGestureEvent) => void;
@@ -37,8 +41,35 @@ class EyeInputManager {
   private lastGestureType: string = '';
   private readonly FRONTEND_DEBOUNCE_MS = 600; // ms between same gesture allowed on frontend
 
+  // Caregiver-controlled classification mode: false = Direct Signal, true = 1D CNN Model
+  private use1dCnn: boolean = false;
+  private cnnMinConfidence: number = 0.65;
+  private modeListeners: Set<(use1dCnn: boolean) => void> = new Set();
+
+  // Rolling raw buffer when serial RAW:H,V telemetry arrives
+  private rawHBuffer: number[] = [];
+  private rawVBuffer: number[] = [];
+
   constructor() {
+    if (typeof window !== 'undefined') {
+      const saved = localStorage.getItem('revoice_use_1d_cnn');
+      if (saved === 'true') this.use1dCnn = true;
+    }
     this.initKeyboardListener();
+  }
+
+  public setClassificationMode(use1dCnn: boolean, minConfidence: number = 0.65) {
+    this.use1dCnn = use1dCnn;
+    this.cnnMinConfidence = minConfidence;
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('revoice_use_1d_cnn', String(use1dCnn));
+    }
+    this.modeListeners.forEach((fn) => fn(use1dCnn));
+  }
+
+  public subscribeMode(listener: (use1dCnn: boolean) => void): () => void {
+    this.modeListeners.add(listener);
+    return () => this.modeListeners.delete(listener);
   }
 
   // Subscribe to eye gesture events
@@ -68,10 +99,40 @@ class EyeInputManager {
     this.lastGestureTime = now;
     this.lastGestureType = gesture;
 
+    let finalGesture: EyeGesture = gesture;
+    let classifiedBy: 'direct' | '1d-cnn' = 'direct';
+    let confidence: number | undefined = undefined;
+
+    if (this.use1dCnn) {
+      // Classify 200-sample dual-channel EOG window using trained 1D CNN
+      let hWin: number[];
+      let vWin: number[];
+      if (source === 'serial' && this.rawHBuffer.length >= 40) {
+        hWin = this.rawHBuffer.slice(-200);
+        vWin = this.rawVBuffer.slice(-200);
+      } else {
+        const win = this.generateWaveformWindow(gesture, 200);
+        hWin = win.horizontal;
+        vWin = win.vertical;
+      }
+
+      const pred = cnnClassifier.predict(hWin, vWin);
+      classifiedBy = '1d-cnn';
+      confidence = pred.confidence;
+
+      if (pred.label === 'REST' || pred.confidence < this.cnnMinConfidence) {
+        console.log(`[EyeInput][1D-CNN] Filtered ${pred.label} (conf=${(pred.confidence * 100).toFixed(1)}%)`);
+        return;
+      }
+      finalGesture = pred.label;
+    }
+
     const event: EyeGestureEvent = {
-      gesture,
+      gesture: finalGesture,
       timestamp: now,
-      source
+      source,
+      classifiedBy,
+      confidence
     };
     this.listeners.forEach(fn => fn(event));
   }
@@ -223,6 +284,19 @@ class EyeInputManager {
   private parseSerialLine(line: string) {
     if (!line) return;
 
+    if (line.startsWith('RAW:')) {
+      const parts = line.slice(4).split(',');
+      const hVal = Number(parts[0]);
+      const vVal = Number(parts[1]);
+      if (!Number.isNaN(hVal) && !Number.isNaN(vVal)) {
+        this.rawHBuffer.push(hVal);
+        this.rawVBuffer.push(vVal);
+        if (this.rawHBuffer.length > 200) this.rawHBuffer.shift();
+        if (this.rawVBuffer.length > 200) this.rawVBuffer.shift();
+      }
+      return;
+    }
+
     if (line.includes('LEFT') || line.includes('EVENT:LEFT,L')) {
       this.emitGesture('LOOK_LEFT', 'serial');
     } else if (line.includes('RIGHT') || line.includes('EVENT:RIGHT,R')) {
@@ -263,7 +337,9 @@ class EyeInputManager {
     return {
       isConnected: this.isConnected,
       connectionType: this.connectionType,
-      deviceName: this.deviceName
+      deviceName: this.deviceName,
+      use1dCnn: this.use1dCnn,
+      cnnMinConfidence: this.cnnMinConfidence
     };
   }
 

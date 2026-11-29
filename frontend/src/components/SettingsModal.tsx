@@ -18,7 +18,8 @@ import {
   Layers,
   Play
 } from 'lucide-react';
-import { eyeInputManager, EyeGesture } from '../services/eyeInputManager';
+import { eyeInputManager } from '../services/eyeInputManager';
+import type { EyeGesture } from '../services/eyeInputManager';
 import { speechService } from '../services/speechService';
 import { apiService } from '../services/apiService';
 import type { CaregiverSettingsData, DatasetStats, DatasetSampleRecord } from '../services/apiService';
@@ -74,6 +75,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
     },
     theme: {
       mode: 'dark'
+    },
+    aiControl: {
+      use1dCnn: false,
+      minConfidence: 0.65
     }
   });
 
@@ -90,7 +95,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
   const loadSettings = async () => {
     const data = await apiService.getSettings();
     if (data) {
-      setSettings(data);
+      setSettings({
+        ...data,
+        aiControl: data.aiControl || { use1dCnn: false, minConfidence: 0.65 }
+      });
+      eyeInputManager.setClassificationMode(
+        data.aiControl?.use1dCnn ?? false,
+        data.aiControl?.minConfidence ?? 0.65
+      );
     }
   };
 
@@ -233,6 +245,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
         blinkThreshold: settings.calibration.blinkThreshold,
         debounceMs: settings.calibration.eyeDebounceMs
       });
+
+      eyeInputManager.setClassificationMode(
+        settings.aiControl?.use1dCnn ?? false,
+        settings.aiControl?.minConfidence ?? 0.65
+      );
 
       speechService.setConfig({
         rate: settings.speech.rate,
@@ -385,6 +402,80 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                   <RefreshCw size={16} className={isCalibrating ? 'animate-spin' : ''} />
                   {isCalibrating ? `Relax Eyes (${calibCountdown}s)...` : 'Calibrate Resting Baseline'}
                 </button>
+              </div>
+
+              {/* Caregiver Mode Toggle: 1D CNN AI vs Direct EOG Signals */}
+              <div className="p-4 rounded-2xl bg-gradient-to-r from-purple-950/40 via-slate-900/70 to-cyan-950/30 border border-purple-500/30 space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2">
+                      <Brain size={18} className="text-purple-400" />
+                      <h4 className="font-bold text-white text-base">Command Classification Mode</h4>
+                      <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold border ${
+                        settings.aiControl?.use1dCnn
+                          ? 'bg-purple-500/20 text-purple-300 border-purple-400/40'
+                          : 'bg-cyan-500/20 text-cyan-300 border-cyan-400/40'
+                      }`}>
+                        {settings.aiControl?.use1dCnn ? '1D CNN AI Active' : 'Direct Eye Signal Active'}
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-400">
+                      Choose whether EOG gestures are classified by the trained <span className="text-purple-300 font-semibold">1D CNN</span> model or taken directly from hardware/simulator signals.
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const nextVal = !(settings.aiControl?.use1dCnn ?? false);
+                      const minConf = settings.aiControl?.minConfidence ?? 0.65;
+                      setSettings({
+                        ...settings,
+                        aiControl: { use1dCnn: nextVal, minConfidence: minConf }
+                      });
+                      eyeInputManager.setClassificationMode(nextVal, minConf);
+                      setStatusMsg(
+                        nextVal
+                          ? 'Switched to 1D CNN AI Classification (save to persist).'
+                          : 'Switched to Direct Eye Signal Mode (save to persist).'
+                      );
+                      setTimeout(() => setStatusMsg(null), 2500);
+                    }}
+                    className={`px-4 py-2.5 rounded-xl font-bold text-xs flex items-center gap-2 border transition-all cursor-pointer whitespace-nowrap ${
+                      settings.aiControl?.use1dCnn
+                        ? 'bg-purple-500 hover:bg-purple-400 text-slate-950 border-purple-300 shadow-lg'
+                        : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-600'
+                    }`}
+                  >
+                    <Brain size={15} />
+                    {settings.aiControl?.use1dCnn ? '1D CNN: ENABLED (Click for Direct)' : 'Use 1D CNN: OFF (Click to Enable)'}
+                  </button>
+                </div>
+
+                {settings.aiControl?.use1dCnn && (
+                  <div className="pt-2 border-t border-slate-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="text-xs text-slate-300">
+                      CNN Confidence Gate: <span className="font-mono text-purple-300 font-bold">{Math.round((settings.aiControl?.minConfidence ?? 0.65) * 100)}%</span>
+                      <span className="text-slate-500 ml-2">(Signals below threshold or classified as REST are suppressed)</span>
+                    </div>
+                    <input
+                      type="range"
+                      min="0.50"
+                      max="0.95"
+                      step="0.05"
+                      value={settings.aiControl?.minConfidence ?? 0.65}
+                      onChange={(e) => {
+                        const val = Number(e.target.value);
+                        setSettings({
+                          ...settings,
+                          aiControl: { use1dCnn: true, minConfidence: val }
+                        });
+                        eyeInputManager.setClassificationMode(true, val);
+                      }}
+                      className="w-full sm:w-44 accent-purple-400"
+                    />
+                  </div>
+                )}
               </div>
 
               {/* Threshold Sliders */}

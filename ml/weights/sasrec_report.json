@@ -1,0 +1,107 @@
+{
+  "trainedAt": "2026-11-29T09:22:29.546871",
+  "totalEvents": 167,
+  "trainSequences": 132,
+  "testSequences": 34,
+  "catalogSize": 36,
+  "metrics": {
+    "timeAwareSASRec": {
+      "HR@1": 0.3235,
+      "HR@3": 0.4412,
+      "HR@5": 0.5882,
+      "NDCG@1": 0.3235,
+      "NDCG@3": 0.3824,
+      "NDCG@5": 0.4418,
+      "MRR": 0.4298
+    },
+    "popularityBaseline": {
+      "HR@1": 0.0294,
+      "HR@3": 0.5,
+      "HR@5": 0.5588,
+      "NDCG@1": 0.0294,
+      "NDCG@3": 0.3071,
+      "NDCG@5": 0.3311,
+      "MRR": 0.2856
+    }
+  },
+  "sampleRoutinePredictions": {
+    "08:00 Morning": [
+      {
+        "id": "toilet::Urgent Toilet",
+        "label": "Urgent Toilet",
+        "category": "toilet",
+        "score": 0.8946
+      },
+      {
+        "id": "food::Fresh Fruits",
+        "label": "Fresh Fruits",
+        "category": "food",
+        "score": 0.057
+      },
+      {
+        "id": "water::Sip of Water",
+        "label": "Sip of Water",
+        "category": "water",
+        "score": 0.0186
+      },
+      {
+        "id": "water::Moisten Lips",
+        "label": "Moisten Lips",
+        "category": "water",
+        "score": 0.0135
+      }
+    ],
+    "13:00 Afternoon": [
+      {
+        "id": "water::Sip of Water",
+        "label": "Sip of Water",
+        "category": "water",
+        "score": 0.6321
+      },
+      {
+        "id": "food::Soft Food / Porridge",
+        "label": "Soft Food / Porridge",
+        "category": "food",
+        "score": 0.2802
+      },
+      {
+        "id": "food::Main Meal / Rice",
+        "label": "Main Meal / Rice",
+        "category": "food",
+        "score": 0.0106
+      },
+      {
+        "id": "food::Snack / Biscuit",
+        "label": "Snack / Biscuit",
+        "category": "food",
+        "score": 0.0079
+      }
+    ],
+    "21:00 Night": [
+      {
+        "id": "food::Soft Food / Porridge",
+        "label": "Soft Food / Porridge",
+        "category": "food",
+        "score": 0.8118
+      },
+      {
+        "id": "water::Sip of Water",
+        "label": "Sip of Water",
+        "category": "water",
+        "score": 0.0749
+      },
+      {
+        "id": "food::Main Meal / Rice",
+        "label": "Main Meal / Rice",
+        "category": "food",
+        "score": 0.0497
+      },
+      {
+        "id": "toilet::Sponge / Cleaning",
+        "label": "Sponge / Cleaning",
+        "category": "toilet",
+        "score": 0.0304
+      }
+    ]
+  }
+}
