@@ -2,12 +2,16 @@
 // Handles: Left, Right, Double Blink, Triple Blink (Strictly filters out single blinks)
 // Supports: Web Bluetooth (BLE), Web Serial (USB), and Simulated / Keyboard Input
 
+import { cnnClassifier } from './cnnClassifier';
+
 export type EyeGesture = 'LOOK_LEFT' | 'LOOK_RIGHT' | 'DOUBLE_BLINK' | 'TRIPLE_BLINK';
 
 export interface EyeGestureEvent {
   gesture: EyeGesture;
   timestamp: number;
   source: 'ble' | 'serial' | 'simulator' | 'keyboard';
+  classifiedBy?: 'direct' | '1d-cnn';
+  confidence?: number;
 }
 
 export type GestureListener = (event: EyeGestureEvent) => void;
@@ -17,7 +21,7 @@ class EyeInputManager {
   private isConnected: boolean = false;
   private connectionType: 'ble' | 'serial' | 'simulator' = 'simulator';
   private deviceName: string = 'Simulator Mode';
-  
+
   // Web Bluetooth handles
   private bleDevice: any = null;
   private bleCharacteristic: any = null;
@@ -35,10 +39,44 @@ class EyeInputManager {
   // Frontend debounce: ignore same gesture repeated within this window
   private lastGestureTime: number = 0;
   private lastGestureType: string = '';
+
+  // Directional lockout: after a LOOK_LEFT or LOOK_RIGHT fires, suppress the
+  // OPPOSITE direction for this many ms. Prevents the eye's return-to-centre
+  // movement (which briefly overshoots) from immediately snapping focus back.
+  private lastDirectionGesture: 'LOOK_LEFT' | 'LOOK_RIGHT' | null = null;
+  private lastDirectionTime: number = 0;
   private readonly FRONTEND_DEBOUNCE_MS = 600; // ms between same gesture allowed on frontend
+  private directionLockoutMs = 250; // Short hardware rebound guard; App.tsx handles opposite-direction brake + 1200ms hold
+
+  // Caregiver-controlled classification mode: false = Direct Signal, true = 1D CNN Model
+  private use1dCnn: boolean = false;
+  private cnnMinConfidence: number = 0.65;
+  private modeListeners: Set<(use1dCnn: boolean) => void> = new Set();
+
+  // Rolling raw buffer when serial RAW:H,V telemetry arrives
+  private rawHBuffer: number[] = [];
+  private rawVBuffer: number[] = [];
 
   constructor() {
+    if (typeof window !== 'undefined') {
+      const saved = localStorage.getItem('revoice_use_1d_cnn');
+      if (saved === 'true') this.use1dCnn = true;
+    }
     this.initKeyboardListener();
+  }
+
+  public setClassificationMode(use1dCnn: boolean, minConfidence: number = 0.65) {
+    this.use1dCnn = use1dCnn;
+    this.cnnMinConfidence = minConfidence;
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('revoice_use_1d_cnn', String(use1dCnn));
+    }
+    this.modeListeners.forEach((fn) => fn(use1dCnn));
+  }
+
+  public subscribeMode(listener: (use1dCnn: boolean) => void): () => void {
+    this.modeListeners.add(listener);
+    return () => this.modeListeners.delete(listener);
   }
 
   // Subscribe to eye gesture events
@@ -63,15 +101,63 @@ class EyeInputManager {
         console.log(`[EyeInput] Frontend debounce — ignoring rapid repeat ${gesture}`);
         return;
       }
+
+      // Directional lockout: suppress the OPPOSITE direction shortly after a saccade.
+      // Prevents the natural return-to-centre eye movement from firing the opposite direction.
+      if (
+        (gesture === 'LOOK_LEFT' && this.lastDirectionGesture === 'LOOK_RIGHT') ||
+        (gesture === 'LOOK_RIGHT' && this.lastDirectionGesture === 'LOOK_LEFT')
+      ) {
+        if ((now - this.lastDirectionTime) < this.directionLockoutMs) {
+          console.log(`[EyeInput] Directional lockout — suppressing ${gesture} (held for ${this.directionLockoutMs - (now - this.lastDirectionTime)}ms more)`);
+          return;
+        }
+      }
     }
 
     this.lastGestureTime = now;
     this.lastGestureType = gesture;
 
+    let finalGesture: EyeGesture = gesture;
+    let classifiedBy: 'direct' | '1d-cnn' = 'direct';
+    let confidence: number | undefined = undefined;
+
+    if (this.use1dCnn) {
+      // Classify 200-sample dual-channel EOG window using trained 1D CNN
+      let hWin: number[];
+      let vWin: number[];
+      if (source === 'serial' && this.rawHBuffer.length >= 40) {
+        hWin = this.rawHBuffer.slice(-200);
+        vWin = this.rawVBuffer.slice(-200);
+      } else {
+        const win = this.generateWaveformWindow(gesture, 200);
+        hWin = win.horizontal;
+        vWin = win.vertical;
+      }
+
+      const pred = cnnClassifier.predict(hWin, vWin);
+      classifiedBy = '1d-cnn';
+      confidence = pred.confidence;
+
+      if (pred.label === 'REST' || pred.confidence < this.cnnMinConfidence) {
+        console.log(`[EyeInput][1D-CNN] Filtered ${pred.label} (conf=${(pred.confidence * 100).toFixed(1)}%)`);
+        return;
+      }
+      finalGesture = pred.label;
+    }
+
+    // Track direction for lockout (applies to all sources so simulator stays consistent)
+    if (finalGesture === 'LOOK_LEFT' || finalGesture === 'LOOK_RIGHT') {
+      this.lastDirectionGesture = finalGesture;
+      this.lastDirectionTime = now;
+    }
+
     const event: EyeGestureEvent = {
-      gesture,
+      gesture: finalGesture,
       timestamp: now,
-      source
+      source,
+      classifiedBy,
+      confidence
     };
     this.listeners.forEach(fn => fn(event));
   }
@@ -223,6 +309,19 @@ class EyeInputManager {
   private parseSerialLine(line: string) {
     if (!line) return;
 
+    if (line.startsWith('RAW:')) {
+      const parts = line.slice(4).split(',');
+      const hVal = Number(parts[0]);
+      const vVal = Number(parts[1]);
+      if (!Number.isNaN(hVal) && !Number.isNaN(vVal)) {
+        this.rawHBuffer.push(hVal);
+        this.rawVBuffer.push(vVal);
+        if (this.rawHBuffer.length > 200) this.rawHBuffer.shift();
+        if (this.rawVBuffer.length > 200) this.rawVBuffer.shift();
+      }
+      return;
+    }
+
     if (line.includes('LEFT') || line.includes('EVENT:LEFT,L')) {
       this.emitGesture('LOOK_LEFT', 'serial');
     } else if (line.includes('RIGHT') || line.includes('EVENT:RIGHT,R')) {
@@ -238,11 +337,11 @@ class EyeInputManager {
   public async disconnect() {
     this.serialKeepReading = false;
     if (this.serialReader) {
-      try { await this.serialReader.cancel(); } catch {}
+      try { await this.serialReader.cancel(); } catch { }
       this.serialReader = null;
     }
     if (this.serialPort) {
-      try { await this.serialPort.close(); } catch {}
+      try { await this.serialPort.close(); } catch { }
       this.serialPort = null;
     }
     if (this.bleDevice && this.bleDevice.gatt.connected) {
@@ -263,13 +362,27 @@ class EyeInputManager {
     return {
       isConnected: this.isConnected,
       connectionType: this.connectionType,
-      deviceName: this.deviceName
+      deviceName: this.deviceName,
+      use1dCnn: this.use1dCnn,
+      cnnMinConfidence: this.cnnMinConfidence
     };
   }
 
   // Update thresholds dynamically from Caregiver settings
-  public updateCalibration(_params: { horizontalThreshold?: number; blinkThreshold?: number; debounceMs?: number }) {
-    // Threshold parameters synced
+  public updateCalibration(params: {
+    horizontalThreshold?: number;
+    blinkThreshold?: number;
+    debounceMs?: number;
+    /** How long (ms) to hold position after a saccade before the opposite direction is accepted.
+     *  Higher = more stable (less accidental snapping back), Lower = more responsive.
+     *  Default: 900 ms */
+    directionLockoutMs?: number;
+  }) {
+    if (params.directionLockoutMs !== undefined) {
+      this.directionLockoutMs = params.directionLockoutMs;
+      console.log(`[EyeInput] Directional lockout updated → ${params.directionLockoutMs}ms`);
+    }
+    // Other threshold parameters can be synced here as firmware calibration expands
   }
 
   // ==========================================

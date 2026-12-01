@@ -12,7 +12,7 @@
  *   - DOUBLE BLINK: Section switch (emits 'D' / "DOUBLE_BLINK")
  *   - TRIPLE BLINK: Enter / Select (emits 'T' / "TRIPLE_BLINK")
  *   - SINGLE BLINK: Ignored (prevent unintentional triggers)
- * 
+ * o
  * Communication:
  *   - Bluetooth Low Energy (BLE) Notify characteristic
  *   - USB Serial at 115200 baud
@@ -46,7 +46,11 @@
 #else
   #define PIXEL_PIN       15
   #define PIXEL_COUNT     6
-  #define LED_PIN         LED_BUILTIN
+  #ifdef LED_BUILTIN
+    #define LED_PIN       LED_BUILTIN
+  #else
+    #define LED_PIN       7
+  #endif
 #endif
 
 #define SAMPLE_RATE       500     // 500 Hz (2000 us per loop)
@@ -60,13 +64,15 @@
 // ==========================================
 // THRESHOLDS & TIMING (CALIBRATED)
 // ==========================================
-float HORIZONTAL_THRESHOLD = 80.0;
-float BLINK_THRESHOLD      = 100.0;
+float HORIZONTAL_THRESHOLD = 160.0; // Raised to ignore small involuntary eye movements
+float BLINK_THRESHOLD      = 150.0; // Raised to ignore small twitches/drift
+float BLINK_RESET_FACTOR   = 0.45;  // Signal must drop below 45% of BLINK_THRESHOLD to re-arm
 
-const unsigned long EYE_DEBOUNCE_MS     = 450;  // Debounce between Left/Right movements
-const unsigned long BLINK_DEBOUNCE_MS   = 220;  // Debounce between individual blinks
-const unsigned long DOUBLE_BLINK_MS     = 750;  // Max duration between 1st & 2nd blink
-const unsigned long TRIPLE_BLINK_MS     = 650;  // Max duration between 2nd & 3rd blink
+const unsigned long EYE_DEBOUNCE_MS      = 500;  // Debounce between Left/Right movements
+const unsigned long BLINK_DEBOUNCE_MS    = 320;  // Min ms between separate blinks (prevents biphasic rebound double-count)
+const unsigned long DOUBLE_BLINK_MS      = 850;  // Max duration between 1st & 2nd blink
+const unsigned long TRIPLE_BLINK_MS      = 750;  // Max duration between 2nd & 3rd blink
+const unsigned long POST_BLINK_LOCK_MS   = 450;  // Cooldown after firing Double/Triple blink
 
 // ==========================================
 // STATE VARIABLES
@@ -76,11 +82,13 @@ float verticalBaseline   = 0;
 float horizontalFiltered = 0;
 float verticalFiltered   = 0;
 
-unsigned long lastEyeMovement = 0;
-unsigned long lastBlinkTime   = 0;
-unsigned long firstBlinkTime  = 0;
-unsigned long secondBlinkTime = 0;
-int blinkCount                = 0;  // 0, 1, or 2
+unsigned long lastEyeMovement    = 0;
+unsigned long lastBlinkTime      = 0;
+unsigned long firstBlinkTime     = 0;
+unsigned long secondBlinkTime    = 0;
+unsigned long blinkLockUntil     = 0;
+int blinkCount                   = 0;     // 0, 1, or 2
+bool blinkInProgress             = false; // True until signal returns to rest (edge-triggered)
 
 bool bleClientConnected = false;
 BLEServer* pServer = nullptr;
@@ -130,13 +138,16 @@ void sendEyeEvent(const char* eventName, char code) {
 
   // 3. Visual NeoPixel Feedback
   if (code == 'L') {
-    pixels.setPixelColor(1, pixels.Color(0, 40, 40));   // Cyan (Left)
+    pixels.setPixelColor(1 % PIXEL_COUNT, pixels.Color(0, 40, 40));   // Cyan (Left)
   } else if (code == 'R') {
-    pixels.setPixelColor(2, pixels.Color(40, 0, 40));   // Magenta (Right)
+    pixels.setPixelColor(2 % PIXEL_COUNT, pixels.Color(40, 0, 40));   // Magenta (Right)
   } else if (code == 'D') {
-    pixels.setPixelColor(3, pixels.Color(40, 40, 0));   // Yellow (Double Blink)
+    pixels.setPixelColor(3 % PIXEL_COUNT, pixels.Color(40, 40, 0));   // Yellow (Double Blink)
   } else if (code == 'T') {
-    pixels.setPixelColor(4, pixels.Color(0, 60, 0));    // Bright Green (Triple Blink)
+    // Light all pixels bright green for Triple Blink (works for any pixel count)
+    for (int i = 0; i < PIXEL_COUNT; i++) {
+      pixels.setPixelColor(i, pixels.Color(0, 60, 0));
+    }
   }
   pixels.show();
 
@@ -210,6 +221,10 @@ void setup() {
   pService->start();
 
   BLEAdvertising* pAdvertising = pServer->getAdvertising();
+  pAdvertising->addServiceUUID(SERVICE_UUID);
+  pAdvertising->setScanResponse(true);
+  pAdvertising->setMinPreferred(0x06); // Functions that help with iPhone / Android connections
+  pAdvertising->setMinPreferred(0x12);
   pAdvertising->start();
   Serial.println(">> BLE Advertising started as: " DEVICE_NAME);
 }
@@ -233,28 +248,48 @@ void loop() {
   horizontalFiltered = lowPass(h, horizontalFiltered, 0.12);
   verticalFiltered   = lowPass(v, verticalFiltered, 0.12);
 
+  // Slow adaptive baseline drift tracking when eyes are at rest
+  if (fabs(horizontalFiltered) < HORIZONTAL_THRESHOLD * 0.45) {
+    horizontalBaseline = lowPass((float)rawH, horizontalBaseline, 0.002);
+  }
+  if (!blinkInProgress && fabs(verticalFiltered) < BLINK_THRESHOLD * 0.45) {
+    verticalBaseline = lowPass((float)rawV, verticalBaseline, 0.002);
+  }
+
   unsigned long nowMs = millis();
 
   // ----------------------------------------------------
   // 1. HORIZONTAL EYE MOVEMENT DETECTION (Left / Right)
   // ----------------------------------------------------
   if ((nowMs - lastEyeMovement) > EYE_DEBOUNCE_MS) {
-    if (horizontalFiltered > HORIZONTAL_THRESHOLD) {
+    if (horizontalFiltered < -HORIZONTAL_THRESHOLD) {
       sendEyeEvent("LEFT", 'L');
       lastEyeMovement = nowMs;
-    } else if (horizontalFiltered < -HORIZONTAL_THRESHOLD) {
+    } else if (horizontalFiltered > HORIZONTAL_THRESHOLD) {
       sendEyeEvent("RIGHT", 'R');
       lastEyeMovement = nowMs;
     }
   }
 
   // ----------------------------------------------------
-  // 2. BLINK DETECTION (Double & Triple; Single Filtered)
+  // 2. BLINK DETECTION (Edge-Triggered Double & Triple)
   // ----------------------------------------------------
-  bool blinkDetected = (fabs(verticalFiltered) > BLINK_THRESHOLD) && 
+  float blinkResetThreshold = BLINK_THRESHOLD * BLINK_RESET_FACTOR;
+
+  // Re-arm blink detector only after signal settles back near baseline AND debounce passed
+  if (blinkInProgress &&
+      fabs(verticalFiltered) < blinkResetThreshold &&
+      (nowMs - lastBlinkTime) >= BLINK_DEBOUNCE_MS) {
+    blinkInProgress = false;
+  }
+
+  bool blinkDetected = !blinkInProgress &&
+                       (nowMs >= blinkLockUntil) &&
+                       (fabs(verticalFiltered) > BLINK_THRESHOLD) &&
                        ((nowMs - lastBlinkTime) >= BLINK_DEBOUNCE_MS);
 
   if (blinkDetected) {
+    blinkInProgress = true;
     lastBlinkTime = nowMs;
 
     if (blinkCount == 0) {
@@ -268,7 +303,8 @@ void loop() {
     } else if (blinkCount == 2 && (nowMs - secondBlinkTime) <= TRIPLE_BLINK_MS) {
       // Third blink observed within triple-blink window -> TRIPLE BLINK!
       sendEyeEvent("TRIPLE_BLINK", 'T');
-      blinkCount = 0; // Reset state
+      blinkCount = 0;
+      blinkLockUntil = nowMs + POST_BLINK_LOCK_MS;
     } else {
       // Extra or delayed blink -> restart sequence
       firstBlinkTime = nowMs;
@@ -280,6 +316,7 @@ void loop() {
   if (blinkCount == 2 && (nowMs - secondBlinkTime) > TRIPLE_BLINK_MS) {
     sendEyeEvent("DOUBLE_BLINK", 'D');
     blinkCount = 0;
+    blinkLockUntil = nowMs + POST_BLINK_LOCK_MS;
   }
 
   // Single blink timeout -> SILENTLY DISCARD (Prevent accidental triggers)

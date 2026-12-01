@@ -1,11 +1,11 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { 
-  MessageSquare, 
-  Keyboard, 
-  Gamepad2, 
-  Settings, 
-  Activity, 
-  Eye, 
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import {
+  MessageSquare,
+  Keyboard,
+  Gamepad2,
+  Settings,
+  Activity,
+  Eye,
   ChevronLeft,
   ChevronRight
 } from 'lucide-react';
@@ -13,6 +13,7 @@ import { eyeInputManager } from './services/eyeInputManager';
 import type { EyeGestureEvent } from './services/eyeInputManager';
 import { speechService } from './services/speechService';
 import { socketService } from './services/socketService';
+import { apiService } from './services/apiService';
 import { DailyCommunication } from './components/DailyCommunication';
 import { KeyboardAssistant } from './components/KeyboardAssistant';
 import { GamesSection } from './components/GamesSection';
@@ -37,6 +38,8 @@ export const App: React.FC = () => {
   const [lastGesture, setLastGesture] = useState<string | null>(null);
   const [gestureFlash, setGestureFlash] = useState<string | null>(null);
   const [saccadeStats, setSaccadeStats] = useState({ left: 0, right: 0, blinks: 0 });
+  const [use1dCnn, setUse1dCnn] = useState<boolean>(eyeInputManager.getStatus().use1dCnn);
+  const [lastClassificationTag, setLastClassificationTag] = useState<string | null>(null);
 
   // Caregiver Modals
   const [isHealthOpen, setIsHealthOpen] = useState<boolean>(false);
@@ -48,28 +51,124 @@ export const App: React.FC = () => {
     setActiveItemCount(count);
   }, []);
 
+  // ─── Sustained Gaze Navigation ───────────────────────────────────────────
+  // Mirror activeItemCount into a ref so interval callbacks always see the
+  // latest value without needing to be recreated.
+  const activeItemCountRef = useRef(activeItemCount);
+  useEffect(() => { activeItemCountRef.current = activeItemCount; }, [activeItemCount]);
+
+  // Delay between each option while scanning in one direction (1.5s per step)
+  const AUTO_ADVANCE_MS = 1500;
+  // How long to hold position after stopping a scan with an opposite-direction look (ms)
+  const STOP_HOLD_MS = 1200;
+
+  const autoAdvanceRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const gazeDirectionRef = useRef<'left' | 'right' | null>(null);
+  const stopHoldUntilRef = useRef<number>(0);
+
+  /** Move exactly one step in the given direction (audio + state). */
+  const advanceStep = useCallback((dir: 'left' | 'right') => {
+    if (dir === 'left') {
+      speechService.playNavigationTone('left');
+      setSaccadeStats(prev => ({ ...prev, left: prev.left + 1 }));
+      setFocusedIndex(prev => (prev > 0 ? prev - 1 : activeItemCountRef.current - 1));
+    } else {
+      speechService.playNavigationTone('right');
+      setSaccadeStats(prev => ({ ...prev, right: prev.right + 1 }));
+      setFocusedIndex(prev => (prev < activeItemCountRef.current - 1 ? prev + 1 : 0));
+    }
+  }, []);
+
+  /** Stop any running auto-advance interval. */
+  const stopAutoAdvance = useCallback(() => {
+    if (autoAdvanceRef.current) {
+      clearInterval(autoAdvanceRef.current);
+      autoAdvanceRef.current = null;
+    }
+    gazeDirectionRef.current = null;
+  }, []);
+
+  /**
+   * Starts continuous scanning in `dir` at `AUTO_ADVANCE_MS` (1.5s) per option
+   * until the user looks in the opposite direction or triggers a blink action.
+   */
+  const startAutoAdvance = useCallback((dir: 'left' | 'right') => {
+    if (gazeDirectionRef.current !== dir) {
+      if (autoAdvanceRef.current) {
+        clearInterval(autoAdvanceRef.current);
+        autoAdvanceRef.current = null;
+      }
+      gazeDirectionRef.current = dir;
+    }
+
+    if (!autoAdvanceRef.current) {
+      autoAdvanceRef.current = setInterval(() => {
+        if (gazeDirectionRef.current) {
+          advanceStep(gazeDirectionRef.current);
+        }
+      }, AUTO_ADVANCE_MS);
+    }
+  }, [advanceStep]);
+  // ─────────────────────────────────────────────────────────────────────────
+
   // Central Eye Gesture Handler
   const handleEyeGesture = useCallback((event: EyeGestureEvent) => {
     const { gesture } = event;
     setLastGesture(gesture);
     setGestureFlash(gesture);
+    setLastClassificationTag(
+      event.classifiedBy === '1d-cnn' && event.confidence !== undefined
+        ? `1D CNN (${Math.round(event.confidence * 100)}%)`
+        : 'Direct'
+    );
     setTimeout(() => setGestureFlash(null), 500);
 
     // Relay to socket for live caregiver view
     socketService.emitEyeGesture(gesture, event.source);
 
     if (gesture === 'LOOK_LEFT') {
-      speechService.playNavigationTone('left');
-      setSaccadeStats(prev => ({ ...prev, left: prev.left + 1 }));
-      setFocusedIndex(prev => (prev > 0 ? prev - 1 : activeItemCount - 1));
+      // If currently scanning RIGHT, looking LEFT acts as a BRAKE: stop & hold here
+      if (gazeDirectionRef.current === 'right') {
+        stopAutoAdvance();
+        stopHoldUntilRef.current = Date.now() + STOP_HOLD_MS;
+        return;
+      }
+      // Still inside post-stop hold window — keep waiting on the selected option
+      if (Date.now() < stopHoldUntilRef.current) {
+        return;
+      }
+      // Already scanning left — let the 1.5s timer pace the movement
+      if (gazeDirectionRef.current === 'left') {
+        return;
+      }
+      // Immediate first step + start continuous 1.5s scan left
+      advanceStep('left');
+      startAutoAdvance('left');
+
     } else if (gesture === 'LOOK_RIGHT') {
-      speechService.playNavigationTone('right');
-      setSaccadeStats(prev => ({ ...prev, right: prev.right + 1 }));
-      setFocusedIndex(prev => (prev < activeItemCount - 1 ? prev + 1 : 0));
-    } else if (gesture === 'DOUBLE_BLINK') {
-      // DOUBLE BLINK: Section Traveling (1 -> 2 -> 3 -> 1)
+      // If currently scanning LEFT, looking RIGHT acts as a BRAKE: stop & hold here
+      if (gazeDirectionRef.current === 'left') {
+        stopAutoAdvance();
+        stopHoldUntilRef.current = Date.now() + STOP_HOLD_MS;
+        return;
+      }
+      // Still inside post-stop hold window — keep waiting on the selected option
+      if (Date.now() < stopHoldUntilRef.current) {
+        return;
+      }
+      // Already scanning right — let the 1.5s timer pace the movement
+      if (gazeDirectionRef.current === 'right') {
+        return;
+      }
+      advanceStep('right');
+      startAutoAdvance('right');
+
+    } else if (gesture === 'TRIPLE_BLINK') {
+      // TRIPLE BLINK: Section Traveling (1 -> 2 -> 3 -> 1)
+      stopAutoAdvance();                                   // freeze position first
+      stopHoldUntilRef.current = 0;
       speechService.playSectionTone();
-      setSaccadeStats(prev => ({ ...prev, blinks: prev.blinks + 2 }));
+      setSaccadeStats(prev => ({ ...prev, blinks: prev.blinks + 3 }));
       setIsSubMenu(false);
       setFocusedIndex(0);
       setCurrentSectionIndex(prev => {
@@ -77,19 +176,36 @@ export const App: React.FC = () => {
         speechService.speak(`Switched to ${SECTIONS[next].label}`);
         return next;
       });
-    } else if (gesture === 'TRIPLE_BLINK') {
-      // TRIPLE BLINK: Enter Section or Select Option
+
+    } else if (gesture === 'DOUBLE_BLINK') {
+      // DOUBLE BLINK: Select / Speak current item
+      stopAutoAdvance();                                   // freeze position first
+      stopHoldUntilRef.current = 0;
       speechService.playSelectionTone();
-      setSaccadeStats(prev => ({ ...prev, blinks: prev.blinks + 3 }));
+      setSaccadeStats(prev => ({ ...prev, blinks: prev.blinks + 2 }));
       setTriggerSelect(true);
     }
-  }, [activeItemCount]);
+  }, [advanceStep, startAutoAdvance, stopAutoAdvance]);
 
-  // Subscribe to eye input manager
+  // Subscribe to eye input manager + sync caretaker 1D CNN toggle from backend settings
   useEffect(() => {
     const unsubscribe = eyeInputManager.subscribe(handleEyeGesture);
-    return () => unsubscribe();
+    const unsubMode = eyeInputManager.subscribeMode((enabled) => setUse1dCnn(enabled));
+    apiService.getSettings().then((s) => {
+      if (s?.aiControl) {
+        eyeInputManager.setClassificationMode(s.aiControl.use1dCnn, s.aiControl.minConfidence);
+      }
+    });
+    return () => {
+      unsubscribe();
+      unsubMode();
+    };
   }, [handleEyeGesture]);
+
+  // Stop auto-advance when the component unmounts (safety cleanup)
+  useEffect(() => {
+    return () => stopAutoAdvance();
+  }, [stopAutoAdvance]);
 
   // Subscribe to unread requests count for caregiver badge
   useEffect(() => {
@@ -102,7 +218,7 @@ export const App: React.FC = () => {
 
   return (
     <div className="min-h-screen flex flex-col bg-[#070913] text-slate-100 relative overflow-x-hidden selection:bg-cyan-500 selection:text-black">
-      
+
       {/* Background Ambient Glows */}
       <div className="fixed inset-0 pointer-events-none overflow-hidden z-0">
         <div className="absolute -top-40 -left-40 w-96 h-96 rounded-full bg-cyan-600/10 blur-[120px]"></div>
@@ -112,7 +228,7 @@ export const App: React.FC = () => {
 
       {/* TOP BAR: BRANDING + CORNER PANELS */}
       <header className="relative z-20 px-4 md:px-8 py-3 border-b border-slate-800/80 bg-slate-950/70 backdrop-blur-xl flex items-center justify-between gap-4">
-        
+
         {/* Left Corner: Caregiver Settings & Hardware Calibration */}
         <div className="flex items-center gap-3">
           <button
@@ -179,8 +295,8 @@ export const App: React.FC = () => {
               }}
               className={`
                 px-4 md:px-6 py-2.5 rounded-2xl flex items-center gap-2.5 text-sm md:text-base font-bold transition-all duration-300 border-2 cursor-pointer
-                ${isActive 
-                  ? 'section-tab-active bg-cyan-950/40 border-cyan-400 text-white shadow-lg' 
+                ${isActive
+                  ? 'section-tab-active bg-cyan-950/40 border-cyan-400 text-white shadow-lg'
                   : 'bg-slate-900/40 border-slate-800 text-slate-400 hover:text-slate-200 hover:border-slate-700'}
               `}
             >
@@ -236,7 +352,7 @@ export const App: React.FC = () => {
 
       {/* EYE MOVEMENT SIMULATOR & HARDWARE STATUS FOOTER */}
       <footer className="relative z-20 px-4 md:px-8 py-3 bg-slate-950/90 border-t border-slate-800/80 backdrop-blur-xl flex flex-col md:flex-row items-center justify-between gap-3">
-        
+
         {/* Live Detected Eye Gesture Badge */}
         <div className="flex items-center gap-3">
           <div className="flex items-center gap-2 text-xs text-slate-400">
@@ -248,12 +364,24 @@ export const App: React.FC = () => {
             px-3 py-1 rounded-xl font-mono text-xs md:text-sm font-black tracking-wider transition-all duration-300 border
             ${gestureFlash === 'LOOK_LEFT' ? 'bg-cyan-500 text-slate-950 border-cyan-300 scale-110' :
               gestureFlash === 'LOOK_RIGHT' ? 'bg-purple-500 text-slate-950 border-purple-300 scale-110' :
-              gestureFlash === 'DOUBLE_BLINK' ? 'bg-amber-400 text-slate-950 border-amber-200 scale-110' :
-              gestureFlash === 'TRIPLE_BLINK' ? 'bg-emerald-400 text-slate-950 border-emerald-200 scale-110' :
-              'bg-slate-900 text-slate-400 border-slate-800'}
+                gestureFlash === 'DOUBLE_BLINK' ? 'bg-amber-400 text-slate-950 border-amber-200 scale-110' :
+                  gestureFlash === 'TRIPLE_BLINK' ? 'bg-emerald-400 text-slate-950 border-emerald-200 scale-110' :
+                    'bg-slate-900 text-slate-400 border-slate-800'}
           `}>
             {lastGesture || 'READY (WAITING FOR EYE GESTURE)'}
           </div>
+
+          <button
+            onClick={() => setIsSettingsOpen(true)}
+            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer transition-all ${
+              use1dCnn
+                ? 'bg-purple-500/20 text-purple-300 border-purple-500/40'
+                : 'bg-slate-900 text-cyan-300 border-slate-700'
+            }`}
+            title="Change in Caregiver Settings"
+          >
+            {use1dCnn ? `🧠 1D CNN${lastClassificationTag?.startsWith('1D CNN') ? ` · ${lastClassificationTag.replace('1D CNN ', '')}` : ''}` : '⚡ Direct Signal'}
+          </button>
 
           <div className="text-[11px] text-slate-500 hidden lg:block">
             (Single Blinks: <span className="text-emerald-400">Safely Suppressed</span>)
@@ -284,16 +412,16 @@ export const App: React.FC = () => {
 
           <button
             onClick={() => eyeInputManager.emitGesture('DOUBLE_BLINK', 'simulator')}
-            className="px-2.5 py-1.5 rounded-lg bg-amber-950/60 hover:bg-amber-900/80 text-amber-300 text-xs font-bold border border-amber-500/40 flex items-center gap-1 cursor-pointer transition-all active:scale-95"
-            title="Press '2' or 'B' (Double Blink switches sections)"
+            className="px-2.5 py-1.5 rounded-lg bg-emerald-950/60 hover:bg-emerald-900/80 text-emerald-300 text-xs font-bold border border-emerald-500/40 flex items-center gap-1 cursor-pointer transition-all active:scale-95"
+            title="Press '2' or 'B' (Double Blink selects/speaks)"
           >
             👁️👁️ Double Blink [2]
           </button>
 
           <button
             onClick={() => eyeInputManager.emitGesture('TRIPLE_BLINK', 'simulator')}
-            className="px-2.5 py-1.5 rounded-lg bg-emerald-950/60 hover:bg-emerald-900/80 text-emerald-300 text-xs font-bold border border-emerald-500/40 flex items-center gap-1 cursor-pointer transition-all active:scale-95"
-            title="Press '3' or 'T' or Enter (Triple Blink enters/selects)"
+            className="px-2.5 py-1.5 rounded-lg bg-amber-950/60 hover:bg-amber-900/80 text-amber-300 text-xs font-bold border border-amber-500/40 flex items-center gap-1 cursor-pointer transition-all active:scale-95"
+            title="Press '3' or 'T' or Enter (Triple Blink switches sections)"
           >
             👁️👁️👁️ Triple Blink [3]
           </button>

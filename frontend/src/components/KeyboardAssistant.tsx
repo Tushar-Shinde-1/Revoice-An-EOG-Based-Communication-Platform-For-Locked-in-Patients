@@ -46,35 +46,67 @@ export const KeyboardAssistant: React.FC<KeyboardAssistantProps> = ({
 }) => {
   const [text, setText] = useState<string>('');
   const [suggestions, setSuggestions] = useState<string[]>([]);
+  const [sentenceSuggestions, setSentenceSuggestions] = useState<string[]>([
+    'I need some water please.',
+    'Please adjust my pillow, it is uncomfortable.',
+    'I am feeling cold, please put a blanket on me.',
+    'Thank you very much for taking care of me.'
+  ]);
+  const [recSource, setRecSource] = useState<string>('ux+general');
   const [lastActionToast, setLastActionToast] = useState<string | null>(null);
 
-  // Total selectable items: Keyboard keys + quick suggestions
-  const allSelectables = [...KEYBOARD_KEYS];
+  // Keep KEYBOARD_KEYS at indices 0..29; append word & sentence suggestions after for EOG selection
+  const totalSelectableCount = KEYBOARD_KEYS.length + suggestions.length + sentenceSuggestions.length;
 
   useEffect(() => {
-    activeItemCount(allSelectables.length);
-  }, [allSelectables.length, activeItemCount]);
+    activeItemCount(totalSelectableCount);
+  }, [totalSelectableCount, activeItemCount]);
 
-  // Update suggestions when current word changes
+  // Update word + sentence predictions from UX history + general actions (+ LLM if configured)
   useEffect(() => {
-    const words = text.trim().split(' ');
-    const currentWord = words[words.length - 1]?.toUpperCase() || '';
+    const trimmed = text.trim();
+    const words = trimmed ? trimmed.split(/\s+/) : [];
+    const hasTrailingSpace = /\s$/.test(text);
+    const currentWord = !hasTrailingSpace && words.length > 0 ? words[words.length - 1].toUpperCase() : '';
 
+    // Instant local prefix fallback so UI feels immediate
     if (currentWord.length >= 1) {
-      const matched = COMMON_WORDS_DICTIONARY.filter(w => w.startsWith(currentWord)).slice(0, 4);
+      const matched = COMMON_WORDS_DICTIONARY.filter(w => w.startsWith(currentWord) && w !== currentWord).slice(0, 4);
       setSuggestions(matched);
-    } else {
-      setSuggestions([]);
     }
+
+    const timer = setTimeout(async () => {
+      const res = await apiService.getKeyboardRecommendations(text);
+      if (res.wordSuggestions.length > 0) {
+        setSuggestions(res.wordSuggestions);
+      } else if (!currentWord) {
+        setSuggestions(['I', 'PLEASE', 'WATER', 'NEED', 'HELP']);
+      }
+      if (res.sentenceSuggestions.length > 0) {
+        setSentenceSuggestions(res.sentenceSuggestions);
+      }
+      if (res.source) {
+        setRecSource(res.source);
+      }
+    }, 150);
+
+    return () => clearTimeout(timer);
   }, [text]);
 
-  // Handle Triple Blink selection
+  // Handle Triple Blink selection across keys + word suggestions + sentence suggestions
   useEffect(() => {
     if (!triggerSelect) return;
 
-    const selectedKey = allSelectables[focusedIndex];
-    if (selectedKey) {
-      handleKeyAction(selectedKey);
+    if (focusedIndex < KEYBOARD_KEYS.length) {
+      const selectedKey = KEYBOARD_KEYS[focusedIndex];
+      if (selectedKey) handleKeyAction(selectedKey);
+    } else if (focusedIndex < KEYBOARD_KEYS.length + suggestions.length) {
+      const word = suggestions[focusedIndex - KEYBOARD_KEYS.length];
+      if (word) insertSuggestion(word);
+    } else {
+      const sentIdx = focusedIndex - KEYBOARD_KEYS.length - suggestions.length;
+      const sentence = sentenceSuggestions[sentIdx];
+      if (sentence) insertPhrase(sentence);
     }
 
     onSelectHandled();
@@ -122,16 +154,29 @@ export const KeyboardAssistant: React.FC<KeyboardAssistantProps> = ({
 
   const insertSuggestion = (word: string) => {
     speechService.playSelectionTone();
-    const words = text.trim().split(' ');
-    words.pop(); // remove prefix
-    words.push(word);
-    setText(words.join(' ') + ' ');
+    if (!text.trim() || /\s$/.test(text)) {
+      setText(prev => prev + word + ' ');
+    } else {
+      const words = text.trim().split(/\s+/);
+      words.pop(); // replace partial prefix
+      words.push(word);
+      setText(words.join(' ') + ' ');
+    }
   };
 
-  const insertPhrase = (phrase: string) => {
+  const insertPhrase = async (phrase: string) => {
     speechService.playSelectionTone();
     setText(phrase);
     speechService.speak(phrase);
+    setLastActionToast(`Spoken: "${phrase}"`);
+    await apiService.createRequest({
+      category: 'keyboard',
+      label: 'Eye-Typed Message',
+      speechText: phrase,
+      urgency: 'normal',
+      triggerMethod: 'triple_blink'
+    });
+    setTimeout(() => setLastActionToast(null), 4000);
   };
 
   return (
@@ -153,19 +198,26 @@ export const KeyboardAssistant: React.FC<KeyboardAssistantProps> = ({
           )}
         </div>
 
-        {/* Live Word Predictions */}
+        {/* Live Word Predictions (UX History + General + LLM) */}
         {suggestions.length > 0 && (
           <div className="flex items-center gap-2 pt-1 overflow-x-auto">
-            <span className="text-xs text-slate-400 font-medium">Suggestions:</span>
-            {suggestions.map((sug, i) => (
-              <button
-                key={i}
-                onClick={() => insertSuggestion(sug)}
-                className="px-3 py-1 rounded-lg bg-cyan-950/60 border border-cyan-500/40 text-cyan-300 font-mono text-sm hover:bg-cyan-900/80 cursor-pointer transition-all"
-              >
-                + {sug}
-              </button>
-            ))}
+            <span className="text-xs text-slate-400 font-medium shrink-0">Word Suggestions:</span>
+            {suggestions.map((sug, i) => {
+              const isWordFocused = focusedIndex === KEYBOARD_KEYS.length + i;
+              return (
+                <button
+                  key={i}
+                  onClick={() => insertSuggestion(sug)}
+                  className={`px-3 py-1 rounded-lg border font-mono text-sm cursor-pointer transition-all shrink-0 ${
+                    isWordFocused
+                      ? 'eye-focus-active bg-cyan-800/80 border-cyan-300 text-white'
+                      : 'bg-cyan-950/60 border-cyan-500/40 text-cyan-300 hover:bg-cyan-900/80'
+                  }`}
+                >
+                  + {sug}
+                </button>
+              );
+            })}
           </div>
         )}
       </div>
@@ -212,6 +264,37 @@ export const KeyboardAssistant: React.FC<KeyboardAssistantProps> = ({
             </div>
           );
         })}
+      </div>
+
+      {/* Recommended Sentences (UX History + General Actions) */}
+      <div className="p-3 rounded-xl bg-gradient-to-r from-slate-900/70 via-cyan-950/20 to-slate-900/70 border border-cyan-500/30">
+        <div className="text-xs text-cyan-300 mb-2 font-semibold flex items-center justify-between gap-2">
+          <span className="flex items-center gap-1.5">
+            <Sparkles size={14} className="text-amber-400" />
+            Recommended Sentences (UX + General Actions):
+          </span>
+          <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 font-mono">
+            {recSource}
+          </span>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {sentenceSuggestions.map((sentence, idx) => {
+            const isSentFocused = focusedIndex === KEYBOARD_KEYS.length + suggestions.length + idx;
+            return (
+              <button
+                key={idx}
+                onClick={() => insertPhrase(sentence)}
+                className={`px-3 py-1.5 rounded-lg border text-xs md:text-sm font-medium transition-all cursor-pointer ${
+                  isSentFocused
+                    ? 'eye-focus-active bg-cyan-900/70 border-cyan-300 text-white'
+                    : 'bg-slate-800/80 hover:bg-cyan-900/40 border-slate-700 hover:border-cyan-500/40 text-slate-200'
+                }`}
+              >
+                "{sentence}"
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {/* Quick Phrase Shortcuts (Caregiver / Patient presets) */}
