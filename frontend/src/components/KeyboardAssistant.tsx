@@ -35,7 +35,7 @@ const KEYBOARD_KEYS = [
   'G', 'H', 'I', 'J', 'K', 'L',
   'M', 'N', 'O', 'P', 'Q', 'R',
   'S', 'T', 'U', 'V', 'W', 'X',
-  'Y', 'Z', '␣ SPACE', '⌫ DEL', '🗑️ CLEAR', '🗣️ SPEAK'
+  'Y', 'Z', 'SPACE', 'DEL', 'CLEAR', 'SPEAK'
 ];
 
 export const KeyboardAssistant: React.FC<KeyboardAssistantProps> = ({
@@ -115,14 +115,14 @@ export const KeyboardAssistant: React.FC<KeyboardAssistantProps> = ({
   const handleKeyAction = (key: string) => {
     speechService.playSelectionTone();
 
-    if (key === '␣ SPACE') {
+    if (key === 'SPACE') {
       setText(prev => prev + ' ');
-    } else if (key === '⌫ DEL') {
+    } else if (key === 'DEL') {
       setText(prev => prev.slice(0, -1));
-    } else if (key === '🗑️ CLEAR') {
+    } else if (key === 'CLEAR') {
       setText('');
       speechService.playTone(300, 0.1, 'sawtooth');
-    } else if (key === '🗣️ SPEAK') {
+    } else if (key === 'SPEAK') {
       if (text.trim()) {
         speakAndSend();
       } else {
@@ -182,17 +182,17 @@ export const KeyboardAssistant: React.FC<KeyboardAssistantProps> = ({
   return (
     <div className="w-full flex flex-col h-full gap-4">
       {/* Typed Output Display Screen */}
-      <div className="p-4 md:p-5 rounded-2xl bg-slate-900/90 border-2 border-cyan-500/40 shadow-xl flex flex-col gap-2">
-        <div className="flex items-center justify-between text-xs md:text-sm font-semibold text-slate-400">
-          <span className="flex items-center gap-1.5 text-cyan-400">
+      <div className="p-4 md:p-5 rounded-2xl bg-surface border-2 border-teal-600 shadow-sm flex flex-col gap-2">
+        <div className="flex items-center justify-between text-xs md:text-sm font-semibold text-secondary">
+          <span className="flex items-center gap-1.5 text-teal-800">
             <Volume2 size={16} /> Eye-Typed Message Display
           </span>
           <span>{text.length} characters</span>
         </div>
 
-        <div className="min-h-[60px] md:min-h-[72px] flex items-center px-4 py-2 rounded-xl bg-slate-950/80 border border-slate-800 text-2xl md:text-3xl font-mono text-cyan-200 tracking-wide break-words">
+        <div className="min-h-[60px] md:min-h-[72px] flex items-center px-4 py-2 rounded-xl bg-inset border border-hairline text-2xl md:text-3xl font-mono text-ink tracking-wide break-words">
           {text || (
-            <span className="text-slate-600 font-sans text-xl md:text-2xl font-normal">
+            <span className="text-muted font-sans text-xl md:text-2xl font-normal">
               Look Left / Right to navigate keys • Triple-Blink to type...
             </span>
           )}
@@ -201,7 +201,7 @@ export const KeyboardAssistant: React.FC<KeyboardAssistantProps> = ({
         {/* Live Word Predictions (UX History + General + LLM) */}
         {suggestions.length > 0 && (
           <div className="flex items-center gap-2 pt-1 overflow-x-auto">
-            <span className="text-xs text-slate-400 font-medium shrink-0">Word Suggestions:</span>
+            <span className="text-xs text-secondary font-medium shrink-0">Word Suggestions:</span>
             {suggestions.map((sug, i) => {
               const isWordFocused = focusedIndex === KEYBOARD_KEYS.length + i;
               return (
@@ -210,8 +210,8 @@ export const KeyboardAssistant: React.FC<KeyboardAssistantProps> = ({
                   onClick={() => insertSuggestion(sug)}
                   className={`px-3 py-1 rounded-lg border font-mono text-sm cursor-pointer transition-all shrink-0 ${
                     isWordFocused
-                      ? 'eye-focus-active bg-cyan-800/80 border-cyan-300 text-white'
-                      : 'bg-cyan-950/60 border-cyan-500/40 text-cyan-300 hover:bg-cyan-900/80'
+                      ? 'eye-focus-active text-teal-800 font-bold'
+                      : 'bg-teal-50 border-teal-200 text-teal-800 hover:bg-teal-100'
                   }`}
                 >
                   + {sug}
@@ -224,7 +224,7 @@ export const KeyboardAssistant: React.FC<KeyboardAssistantProps> = ({
 
       {/* Toast Notification */}
       {lastActionToast && (
-        <div className="py-2.5 px-4 rounded-xl bg-emerald-500/20 border border-emerald-400 text-emerald-300 font-bold flex items-center justify-center gap-2 text-sm md:text-base animate-pulse">
+        <div className="py-2.5 px-4 rounded-xl bg-emerald-50 border border-emerald-300 text-emerald-800 font-bold flex items-center justify-center gap-2 text-sm md:text-base">
           <Check size={18} /> {lastActionToast}
         </div>
       )}
@@ -233,16 +233,16 @@ export const KeyboardAssistant: React.FC<KeyboardAssistantProps> = ({
       <div className="grid grid-cols-6 gap-2 sm:gap-2.5 md:gap-3 flex-1 items-stretch">
         {KEYBOARD_KEYS.map((key, idx) => {
           const isFocused = focusedIndex === idx;
-          const isSpeak = key.includes('SPEAK');
-          const isDel = key.includes('DEL');
-          const isClear = key.includes('CLEAR');
-          const isSpace = key.includes('SPACE');
+          const isSpeak = key === 'SPEAK';
+          const isDel = key === 'DEL';
+          const isClear = key === 'CLEAR';
+          const isSpace = key === 'SPACE';
 
-          let keyColorClass = 'bg-slate-900/70 border-slate-700/60 text-white';
-          if (isSpeak) keyColorClass = 'bg-emerald-950/50 border-emerald-500/50 text-emerald-300 font-bold';
-          else if (isDel) keyColorClass = 'bg-amber-950/40 border-amber-500/50 text-amber-300';
-          else if (isClear) keyColorClass = 'bg-rose-950/40 border-rose-500/50 text-rose-300';
-          else if (isSpace) keyColorClass = 'bg-blue-950/40 border-blue-500/50 text-blue-300';
+          let keyColorClass = 'bg-surface border-hairline text-ink hover:border-strong';
+          if (isSpeak) keyColorClass = 'bg-emerald-50 border-emerald-300 text-emerald-800 font-bold';
+          else if (isDel) keyColorClass = 'bg-amber-50 border-amber-300 text-amber-800';
+          else if (isClear) keyColorClass = 'bg-rose-50 border-rose-300 text-rose-700';
+          else if (isSpace) keyColorClass = 'bg-blue-50 border-blue-300 text-blue-700';
 
           return (
             <div
@@ -250,13 +250,13 @@ export const KeyboardAssistant: React.FC<KeyboardAssistantProps> = ({
               onClick={() => handleKeyAction(key)}
               className={`
                 relative p-3 md:p-4 rounded-xl flex items-center justify-center text-center cursor-pointer select-none
-                border-2 transition-all duration-200 text-lg md:text-2xl font-bold font-mono
+                border-2 transition-all duration-200 text-lg md:text-2xl font-bold font-mono shadow-xs
                 ${keyColorClass}
-                ${isFocused ? 'eye-focus-active !border-cyan-300 !scale-105' : 'hover:border-slate-500'}
+                ${isFocused ? 'eye-focus-active' : ''}
               `}
             >
               {isFocused && (
-                <div className="absolute -top-2.5 px-2 py-0.2 rounded-full bg-cyan-400 text-slate-950 font-black text-[10px] tracking-wider shadow">
+                <div className="absolute -top-2.5 px-2 py-0.5 rounded-full bg-teal-600 text-white font-bold text-[10px] tracking-wider shadow-xs">
                   KEY
                 </div>
               )}
@@ -267,13 +267,13 @@ export const KeyboardAssistant: React.FC<KeyboardAssistantProps> = ({
       </div>
 
       {/* Recommended Sentences (UX History + General Actions) */}
-      <div className="p-3 rounded-xl bg-gradient-to-r from-slate-900/70 via-cyan-950/20 to-slate-900/70 border border-cyan-500/30">
-        <div className="text-xs text-cyan-300 mb-2 font-semibold flex items-center justify-between gap-2">
+      <div className="p-3 rounded-xl bg-teal-50 border border-teal-200">
+        <div className="text-xs text-teal-800 mb-2 font-semibold flex items-center justify-between gap-2">
           <span className="flex items-center gap-1.5">
-            <Sparkles size={14} className="text-amber-400" />
+            <Sparkles size={14} className="text-teal-700" />
             Recommended Sentences (UX + General Actions):
           </span>
-          <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 font-mono">
+          <span className="text-[10px] px-2 py-0.5 rounded-full bg-surface text-secondary border border-hairline font-mono">
             {recSource}
           </span>
         </div>
@@ -286,8 +286,8 @@ export const KeyboardAssistant: React.FC<KeyboardAssistantProps> = ({
                 onClick={() => insertPhrase(sentence)}
                 className={`px-3 py-1.5 rounded-lg border text-xs md:text-sm font-medium transition-all cursor-pointer ${
                   isSentFocused
-                    ? 'eye-focus-active bg-cyan-900/70 border-cyan-300 text-white'
-                    : 'bg-slate-800/80 hover:bg-cyan-900/40 border-slate-700 hover:border-cyan-500/40 text-slate-200'
+                    ? 'eye-focus-active text-teal-800 font-semibold'
+                    : 'bg-surface hover:bg-inset border-hairline hover:border-teal-600 text-ink'
                 }`}
               >
                 "{sentence}"
@@ -298,9 +298,9 @@ export const KeyboardAssistant: React.FC<KeyboardAssistantProps> = ({
       </div>
 
       {/* Quick Phrase Shortcuts (Caregiver / Patient presets) */}
-      <div className="p-3 rounded-xl bg-slate-900/50 border border-slate-800">
-        <div className="text-xs text-slate-400 mb-2 font-medium flex items-center gap-1.5">
-          <Sparkles size={14} className="text-amber-400" />
+      <div className="p-3 rounded-xl bg-surface border border-hairline">
+        <div className="text-xs text-secondary mb-2 font-medium flex items-center gap-1.5">
+          <Sparkles size={14} className="text-amber-700" />
           <span>Quick Patient Phrases (Click or select to speak immediately):</span>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -308,7 +308,7 @@ export const KeyboardAssistant: React.FC<KeyboardAssistantProps> = ({
             <button
               key={idx}
               onClick={() => insertPhrase(phrase)}
-              className="px-3 py-1.5 rounded-lg bg-slate-800/80 hover:bg-cyan-900/40 border border-slate-700 hover:border-cyan-500/40 text-slate-300 text-xs md:text-sm font-medium transition-all cursor-pointer"
+              className="px-3 py-1.5 rounded-lg bg-inset hover:bg-teal-50 border border-hairline hover:border-teal-600 text-ink text-xs md:text-sm font-medium transition-all cursor-pointer"
             >
               "{phrase}"
             </button>

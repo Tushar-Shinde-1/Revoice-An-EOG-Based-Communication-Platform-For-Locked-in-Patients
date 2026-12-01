@@ -1,3 +1,12 @@
 backend/node_modules
 frontend/node_modules
 frontend/dist
+.env
+backend/.env
+frontend/.env
+__pycache__/
+ml/__pycache__/
+*.pyc
+*.pt
+!ml/weights/*.pt
+!ml/weights/*.onnx

@@ -13,10 +13,7 @@ import {
   Download,
   Trash2,
   CheckCircle2,
-  Activity,
-  Check,
-  Layers,
-  Play
+  Activity
 } from 'lucide-react';
 import { eyeInputManager } from '../services/eyeInputManager';
 import type { EyeGesture } from '../services/eyeInputManager';
@@ -48,7 +45,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
   const [isCapturingActive, setIsCapturingActive] = useState<boolean>(true);
   const [stagedSample, setStagedSample] = useState<DatasetSampleRecord | null>(null);
   const [isSavingSample, setIsSavingSample] = useState<boolean>(false);
-  const [guidedStep, setGuidedStep] = useState<number | null>(null);
 
   // Settings state
   const [settings, setSettings] = useState<CaregiverSettingsData>({
@@ -329,34 +325,41 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md">
-      <div className="w-full max-w-3xl max-h-[90vh] rounded-3xl bg-slate-900 border-2 border-slate-700 shadow-2xl flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+    <div
+      onClick={onClose}
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-backdrop backdrop-blur-md"
+    >
+      <div
+        onClick={e => e.stopPropagation()}
+        className="w-full max-w-3xl max-h-[90vh] rounded-3xl bg-surface border border-strong shadow-2xl flex flex-col overflow-hidden animate-in duration-200"
+      >
         
         {/* Header */}
-        <div className="px-6 py-4 border-b border-slate-800 flex items-center justify-between bg-slate-950/60">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-purple-500/20 text-purple-400 flex items-center justify-center border border-purple-500/30">
+        <div className="px-6 py-4 border-b border-hairline flex items-center justify-between bg-inset shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center border border-teal-200 shrink-0">
               <Sliders size={22} />
             </div>
-            <div>
-              <h3 className="text-xl font-bold text-white">Caregiver Calibration & Settings</h3>
-              <p className="text-xs text-slate-400">Tuning EOG thresholds, speech voice & hardware links</p>
+            <div className="min-w-0">
+              <h3 className="text-xl font-bold text-ink truncate">Caregiver Calibration & Settings</h3>
+              <p className="text-xs text-secondary truncate">Tuning EOG thresholds, speech voice & hardware links</p>
             </div>
           </div>
 
           <button
             onClick={onClose}
-            className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition-all cursor-pointer"
+            aria-label="Close settings modal"
+            className="p-2 rounded-xl bg-surface hover:bg-subtle border border-hairline text-secondary hover:text-ink transition-all cursor-pointer shrink-0"
           >
             <X size={20} />
           </button>
         </div>
 
         {/* Tabs Bar */}
-        <div className="flex items-center gap-2 px-6 pt-3 border-b border-slate-800/80 bg-slate-950/40 overflow-x-auto">
+        <div className="flex items-center gap-2 px-6 pt-3 border-b border-hairline bg-inset overflow-x-auto shrink-0">
           {[
             { id: 'calibration', label: 'EOG Calibration' },
-            { id: 'dataset', label: '🧠 AI Dataset (Module 2)' },
+            { id: 'dataset', label: 'AI Dataset (Module 2)' },
             { id: 'speech', label: 'Voice & Speech' },
             { id: 'hardware', label: 'Hardware Connection' },
             { id: 'caregiver', label: 'Caregiver Info' }
@@ -366,7 +369,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
               onClick={() => setActiveTab(tab.id as any)}
               className={`
                 px-4 py-2 text-sm font-semibold rounded-t-xl transition-all border-b-2 cursor-pointer whitespace-nowrap
-                ${activeTab === tab.id ? 'border-cyan-400 text-cyan-300 bg-slate-900' : 'border-transparent text-slate-400 hover:text-white'}
+                ${activeTab === tab.id ? 'border-teal-600 text-teal-800 bg-surface' : 'border-transparent text-secondary hover:text-ink'}
               `}
             >
               {tab.label}
@@ -376,28 +379,28 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
 
         {/* Toast Status */}
         {statusMsg && (
-          <div className="mx-6 mt-4 py-2 px-4 rounded-xl bg-cyan-500/20 border border-cyan-400 text-cyan-300 text-sm font-semibold flex items-center gap-2">
+          <div className="mx-6 mt-4 py-2 px-4 rounded-xl bg-teal-50 border border-teal-300 text-teal-800 text-sm font-semibold flex items-center gap-2 shrink-0">
             <Sparkles size={16} /> {statusMsg}
           </div>
         )}
 
         {/* Content Body */}
-        <div className="p-6 overflow-y-auto space-y-6 flex-1">
+        <div className="p-6 overflow-y-auto space-y-6 flex-1 min-h-0">
           
           {/* TAB 1: CALIBRATION */}
           {activeTab === 'calibration' && (
             <div className="space-y-6">
-              <div className="p-4 rounded-2xl bg-cyan-950/30 border border-cyan-500/30 flex flex-col sm:flex-row items-center justify-between gap-4">
+              <div className="p-4 rounded-2xl bg-teal-50 border border-teal-200 flex flex-col sm:flex-row items-center justify-between gap-4">
                 <div>
-                  <h4 className="font-bold text-white text-base">Resting Baseline Calibration</h4>
-                  <p className="text-xs text-slate-400">
+                  <h4 className="font-bold text-ink text-base">Resting Baseline Calibration</h4>
+                  <p className="text-xs text-secondary">
                     Instruct patient to relax ocular muscles and look straight forward for 2 seconds.
                   </p>
                 </div>
                 <button
                   disabled={isCalibrating}
                   onClick={startRelaxationCalibration}
-                  className="px-5 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-sm flex items-center gap-2 shadow-lg cursor-pointer whitespace-nowrap"
+                  className="px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-bold text-sm flex items-center gap-2 shadow-sm cursor-pointer whitespace-nowrap"
                 >
                   <RefreshCw size={16} className={isCalibrating ? 'animate-spin' : ''} />
                   {isCalibrating ? `Relax Eyes (${calibCountdown}s)...` : 'Calibrate Resting Baseline'}
@@ -405,22 +408,22 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
               </div>
 
               {/* Caregiver Mode Toggle: 1D CNN AI vs Direct EOG Signals */}
-              <div className="p-4 rounded-2xl bg-gradient-to-r from-purple-950/40 via-slate-900/70 to-cyan-950/30 border border-purple-500/30 space-y-3">
+              <div className="p-4 rounded-2xl bg-inset border border-hairline space-y-3">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="space-y-1">
                     <div className="flex items-center gap-2">
-                      <Brain size={18} className="text-purple-400" />
-                      <h4 className="font-bold text-white text-base">Command Classification Mode</h4>
+                      <Brain size={18} className="text-indigo-700" />
+                      <h4 className="font-bold text-ink text-base">Command Classification Mode</h4>
                       <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold border ${
                         settings.aiControl?.use1dCnn
-                          ? 'bg-purple-500/20 text-purple-300 border-purple-400/40'
-                          : 'bg-cyan-500/20 text-cyan-300 border-cyan-400/40'
+                          ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                          : 'bg-teal-50 text-teal-800 border-teal-200'
                       }`}>
                         {settings.aiControl?.use1dCnn ? '1D CNN AI Active' : 'Direct Eye Signal Active'}
                       </span>
                     </div>
-                    <p className="text-xs text-slate-400">
-                      Choose whether EOG gestures are classified by the trained <span className="text-purple-300 font-semibold">1D CNN</span> model or taken directly from hardware/simulator signals.
+                    <p className="text-xs text-secondary">
+                      Choose whether EOG gestures are classified by the trained <span className="text-indigo-700 font-semibold">1D CNN</span> model or taken directly from hardware/simulator signals.
                     </p>
                   </div>
 
@@ -443,8 +446,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                     }}
                     className={`px-4 py-2.5 rounded-xl font-bold text-xs flex items-center gap-2 border transition-all cursor-pointer whitespace-nowrap ${
                       settings.aiControl?.use1dCnn
-                        ? 'bg-purple-500 hover:bg-purple-400 text-slate-950 border-purple-300 shadow-lg'
-                        : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-600'
+                        ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                        : 'bg-surface hover:bg-subtle text-ink border-hairline'
                     }`}
                   >
                     <Brain size={15} />
@@ -453,10 +456,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                 </div>
 
                 {settings.aiControl?.use1dCnn && (
-                  <div className="pt-2 border-t border-slate-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div className="text-xs text-slate-300">
-                      CNN Confidence Gate: <span className="font-mono text-purple-300 font-bold">{Math.round((settings.aiControl?.minConfidence ?? 0.65) * 100)}%</span>
-                      <span className="text-slate-500 ml-2">(Signals below threshold or classified as REST are suppressed)</span>
+                  <div className="pt-2 border-t border-hairline flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="text-xs text-secondary">
+                      CNN Confidence Gate: <span className="font-mono text-indigo-700 font-bold">{Math.round((settings.aiControl?.minConfidence ?? 0.65) * 100)}%</span>
+                      <span className="text-muted ml-2">(Signals below threshold or classified as REST are suppressed)</span>
                     </div>
                     <input
                       type="range"
@@ -472,7 +475,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                         });
                         eyeInputManager.setClassificationMode(true, val);
                       }}
-                      className="w-full sm:w-44 accent-purple-400"
+                      className="w-full sm:w-44 accent-indigo-600"
                     />
                   </div>
                 )}
@@ -480,10 +483,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
 
               {/* Threshold Sliders */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-                <div className="space-y-2 p-4 rounded-xl bg-slate-950/60 border border-slate-800">
+                <div className="space-y-2 p-4 rounded-xl bg-inset border border-hairline">
                   <div className="flex justify-between text-sm font-medium">
-                    <span className="text-slate-300">Horizontal Eye Sensitivity</span>
-                    <span className="text-cyan-400 font-mono">{settings.calibration.horizontalThreshold} mV</span>
+                    <span className="text-ink">Horizontal Eye Sensitivity</span>
+                    <span className="text-teal-700 font-mono font-semibold">{settings.calibration.horizontalThreshold} mV</span>
                   </div>
                   <input
                     type="range"
@@ -495,15 +498,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                       ...settings,
                       calibration: { ...settings.calibration, horizontalThreshold: Number(e.target.value) }
                     })}
-                    className="w-full accent-cyan-400 cursor-pointer"
+                    className="w-full accent-teal-600 cursor-pointer"
                   />
-                  <p className="text-[11px] text-slate-500">Lower = more sensitive to slight left/right glances.</p>
+                  <p className="text-[11px] text-muted">Lower = more sensitive to slight left/right glances.</p>
                 </div>
 
-                <div className="space-y-2 p-4 rounded-xl bg-slate-950/60 border border-slate-800">
+                <div className="space-y-2 p-4 rounded-xl bg-inset border border-hairline">
                   <div className="flex justify-between text-sm font-medium">
-                    <span className="text-slate-300">Blink Signal Threshold</span>
-                    <span className="text-cyan-400 font-mono">{settings.calibration.blinkThreshold} mV</span>
+                    <span className="text-ink">Blink Signal Threshold</span>
+                    <span className="text-teal-700 font-mono font-semibold">{settings.calibration.blinkThreshold} mV</span>
                   </div>
                   <input
                     type="range"
@@ -515,15 +518,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                       ...settings,
                       calibration: { ...settings.calibration, blinkThreshold: Number(e.target.value) }
                     })}
-                    className="w-full accent-cyan-400 cursor-pointer"
+                    className="w-full accent-teal-600 cursor-pointer"
                   />
-                  <p className="text-[11px] text-slate-500">Higher = suppresses subtle twitches, requires firm blink.</p>
+                  <p className="text-[11px] text-muted">Higher = suppresses subtle twitches, requires firm blink.</p>
                 </div>
 
-                <div className="space-y-2 p-4 rounded-xl bg-slate-950/60 border border-slate-800">
+                <div className="space-y-2 p-4 rounded-xl bg-inset border border-hairline">
                   <div className="flex justify-between text-sm font-medium">
-                    <span className="text-slate-300">Double-Blink Window</span>
-                    <span className="text-amber-400 font-mono">{settings.calibration.doubleBlinkWindowMs} ms</span>
+                    <span className="text-ink">Double-Blink Window</span>
+                    <span className="text-amber-700 font-mono font-semibold">{settings.calibration.doubleBlinkWindowMs} ms</span>
                   </div>
                   <input
                     type="range"
@@ -535,15 +538,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                       ...settings,
                       calibration: { ...settings.calibration, doubleBlinkWindowMs: Number(e.target.value) }
                     })}
-                    className="w-full accent-amber-400 cursor-pointer"
+                    className="w-full accent-amber-600 cursor-pointer"
                   />
-                  <p className="text-[11px] text-slate-500">Time allowed for 2nd blink to switch sections.</p>
+                  <p className="text-[11px] text-muted">Time allowed for 2nd blink to switch sections.</p>
                 </div>
 
-                <div className="space-y-2 p-4 rounded-xl bg-slate-950/60 border border-slate-800">
+                <div className="space-y-2 p-4 rounded-xl bg-inset border border-hairline">
                   <div className="flex justify-between text-sm font-medium">
-                    <span className="text-slate-300">Triple-Blink Window</span>
-                    <span className="text-emerald-400 font-mono">{settings.calibration.tripleBlinkWindowMs} ms</span>
+                    <span className="text-ink">Triple-Blink Window</span>
+                    <span className="text-emerald-700 font-mono font-semibold">{settings.calibration.tripleBlinkWindowMs} ms</span>
                   </div>
                   <input
                     type="range"
@@ -555,9 +558,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                       ...settings,
                       calibration: { ...settings.calibration, tripleBlinkWindowMs: Number(e.target.value) }
                     })}
-                    className="w-full accent-emerald-400 cursor-pointer"
+                    className="w-full accent-emerald-600 cursor-pointer"
                   />
-                  <p className="text-[11px] text-slate-500">Time window to trigger item selection.</p>
+                  <p className="text-[11px] text-muted">Time window to trigger item selection.</p>
                 </div>
               </div>
             </div>
@@ -567,14 +570,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
           {activeTab === 'speech' && (
             <div className="space-y-5">
               <div className="space-y-2">
-                <label className="text-sm font-medium text-slate-300">Select Synthesizer Voice</label>
+                <label className="text-sm font-medium text-ink">Select Synthesizer Voice</label>
                 <select
                   value={settings.speech.voiceIndex}
                   onChange={(e) => setSettings({
                     ...settings,
                     speech: { ...settings.speech, voiceIndex: Number(e.target.value) }
                   })}
-                  className="w-full p-3 rounded-xl bg-slate-950 border border-slate-800 text-white text-sm focus:border-cyan-400 outline-none"
+                  className="w-full p-3 rounded-xl bg-surface border border-hairline text-ink text-sm focus:border-teal-600 outline-none"
                 >
                   {voices.map((v, i) => (
                     <option key={i} value={i}>
@@ -585,10 +588,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="space-y-2 p-4 rounded-xl bg-slate-950/60 border border-slate-800">
+                <div className="space-y-2 p-4 rounded-xl bg-inset border border-hairline">
                   <div className="flex justify-between text-sm">
-                    <span className="text-slate-300">Speech Speed (Rate)</span>
-                    <span className="text-cyan-400 font-mono">{settings.speech.rate}x</span>
+                    <span className="text-ink">Speech Speed (Rate)</span>
+                    <span className="text-teal-700 font-mono font-semibold">{settings.speech.rate}x</span>
                   </div>
                   <input
                     type="range"
@@ -600,14 +603,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                       ...settings,
                       speech: { ...settings.speech, rate: Number(e.target.value) }
                     })}
-                    className="w-full accent-cyan-400 cursor-pointer"
+                    className="w-full accent-teal-600 cursor-pointer"
                   />
                 </div>
 
-                <div className="space-y-2 p-4 rounded-xl bg-slate-950/60 border border-slate-800">
+                <div className="space-y-2 p-4 rounded-xl bg-inset border border-hairline">
                   <div className="flex justify-between text-sm">
-                    <span className="text-slate-300">Speech Pitch</span>
-                    <span className="text-cyan-400 font-mono">{settings.speech.pitch}x</span>
+                    <span className="text-ink">Speech Pitch</span>
+                    <span className="text-teal-700 font-mono font-semibold">{settings.speech.pitch}x</span>
                   </div>
                   <input
                     type="range"
@@ -619,7 +622,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                       ...settings,
                       speech: { ...settings.speech, pitch: Number(e.target.value) }
                     })}
-                    className="w-full accent-cyan-400 cursor-pointer"
+                    className="w-full accent-teal-600 cursor-pointer"
                   />
                 </div>
               </div>
@@ -627,7 +630,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
               <div className="flex items-center gap-3">
                 <button
                   onClick={testVoice}
-                  className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-cyan-300 font-semibold text-sm flex items-center gap-2 cursor-pointer border border-slate-700"
+                  className="px-4 py-2 rounded-xl bg-inset hover:bg-subtle text-teal-800 font-semibold text-sm flex items-center gap-2 cursor-pointer border border-hairline"
                 >
                   <Volume2 size={16} /> Test Pronunciation
                 </button>
@@ -638,17 +641,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
           {/* TAB 3: HARDWARE CONNECTION */}
           {activeTab === 'hardware' && (
             <div className="space-y-5">
-              <div className="p-4 rounded-2xl bg-slate-950/60 border border-slate-800 flex items-center justify-between">
+              <div className="p-4 rounded-2xl bg-inset border border-hairline flex items-center justify-between">
                 <div>
-                  <h4 className="font-bold text-white text-base">Active Connection Status</h4>
-                  <p className="text-xs text-slate-400 capitalize">
+                  <h4 className="font-bold text-ink text-base">Active Connection Status</h4>
+                  <p className="text-xs text-secondary capitalize">
                     {deviceStatus.deviceName} ({deviceStatus.connectionType})
                   </p>
                 </div>
                 {deviceStatus.isConnected && (
                   <button
                     onClick={handleDisconnect}
-                    className="px-4 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 text-xs font-bold border border-rose-500/30 cursor-pointer"
+                    className="px-4 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold border border-rose-200 cursor-pointer"
                   >
                     Disconnect
                   </button>
@@ -658,26 +661,26 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <button
                   onClick={handleConnectBLE}
-                  className="p-5 rounded-2xl bg-slate-900 border-2 border-slate-700 hover:border-blue-500 text-left cursor-pointer transition-all flex flex-col gap-2 group"
+                  className="p-5 rounded-2xl bg-surface border-2 border-hairline hover:border-blue-600 text-left cursor-pointer transition-all flex flex-col gap-2 group shadow-xs"
                 >
-                  <div className="w-10 h-10 rounded-xl bg-blue-500/20 text-blue-400 flex items-center justify-center group-hover:scale-110 transition-transform">
+                  <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-700 border border-blue-200 flex items-center justify-center group-hover:scale-110 transition-transform">
                     <Bluetooth size={22} />
                   </div>
-                  <h5 className="font-bold text-white text-base">Web Bluetooth (BLE)</h5>
-                  <p className="text-xs text-slate-400">
+                  <h5 className="font-bold text-ink text-base">Web Bluetooth (BLE)</h5>
+                  <p className="text-xs text-secondary">
                     Connect wirelessly to Upside Down Labs NPG Lite / ESP32-C6.
                   </p>
                 </button>
 
                 <button
                   onClick={handleConnectSerial}
-                  className="p-5 rounded-2xl bg-slate-900 border-2 border-slate-700 hover:border-emerald-500 text-left cursor-pointer transition-all flex flex-col gap-2 group"
+                  className="p-5 rounded-2xl bg-surface border-2 border-hairline hover:border-emerald-600 text-left cursor-pointer transition-all flex flex-col gap-2 group shadow-xs"
                 >
-                  <div className="w-10 h-10 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center group-hover:scale-110 transition-transform">
+                  <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center justify-center group-hover:scale-110 transition-transform">
                     <Usb size={22} />
                   </div>
-                  <h5 className="font-bold text-white text-base">Web Serial (USB-C)</h5>
-                  <p className="text-xs text-slate-400">
+                  <h5 className="font-bold text-ink text-base">Web Serial (USB-C)</h5>
+                  <p className="text-xs text-secondary">
                     Connect directly via USB-C cable for ultra-low latency serial feed.
                   </p>
                 </button>
@@ -689,7 +692,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
           {activeTab === 'caregiver' && (
             <div className="space-y-4">
               <div className="space-y-1.5">
-                <label className="text-sm font-medium text-slate-300">Attending Caregiver Name</label>
+                <label className="text-sm font-medium text-ink">Attending Caregiver Name</label>
                 <input
                   type="text"
                   value={settings.caregiver.name}
@@ -697,12 +700,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                     ...settings,
                     caregiver: { ...settings.caregiver, name: e.target.value }
                   })}
-                  className="w-full p-3 rounded-xl bg-slate-950 border border-slate-800 text-white text-sm focus:border-cyan-400 outline-none"
+                  className="w-full p-3 rounded-xl bg-surface border border-hairline text-ink text-sm focus:border-teal-600 outline-none"
                 />
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-sm font-medium text-slate-300">Room / Bed Number</label>
+                <label className="text-sm font-medium text-ink">Room / Bed Number</label>
                 <input
                   type="text"
                   value={settings.caregiver.roomNumber}
@@ -710,12 +713,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                     ...settings,
                     caregiver: { ...settings.caregiver, roomNumber: e.target.value }
                   })}
-                  className="w-full p-3 rounded-xl bg-slate-950 border border-slate-800 text-white text-sm focus:border-cyan-400 outline-none"
+                  className="w-full p-3 rounded-xl bg-surface border border-hairline text-ink text-sm focus:border-teal-600 outline-none"
                 />
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-sm font-medium text-slate-300">Emergency Contact Number</label>
+                <label className="text-sm font-medium text-ink">Emergency Contact Number</label>
                 <input
                   type="text"
                   value={settings.caregiver.contactNumber}
@@ -723,7 +726,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                     ...settings,
                     caregiver: { ...settings.caregiver, contactNumber: e.target.value }
                   })}
-                  className="w-full p-3 rounded-xl bg-slate-950 border border-slate-800 text-white text-sm focus:border-cyan-400 outline-none"
+                  className="w-full p-3 rounded-xl bg-surface border border-hairline text-ink text-sm focus:border-teal-600 outline-none"
                 />
               </div>
             </div>
@@ -733,16 +736,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
           {activeTab === 'dataset' && (
             <div className="space-y-6">
               {/* Header Box */}
-              <div className="p-4 rounded-2xl bg-gradient-to-r from-purple-950/40 via-blue-950/30 to-cyan-950/40 border border-purple-500/30 flex flex-col sm:flex-row items-center justify-between gap-4">
+              <div className="p-4 rounded-2xl bg-inset border border-hairline flex flex-col sm:flex-row items-center justify-between gap-4">
                 <div className="space-y-1">
-                  <div className="flex items-center gap-2">
-                    <Brain className="text-purple-400" size={20} />
-                    <h4 className="font-bold text-white text-base">Module 2: 1D CNN Dataset Collector</h4>
-                    <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-purple-500/20 text-purple-300 border border-purple-500/30">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <Brain className="text-indigo-700" size={20} />
+                    <h4 className="font-bold text-ink text-base">Module 2: 1D CNN Dataset Collector</h4>
+                    <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
                       Real-Time Staging
                     </span>
                   </div>
-                  <p className="text-xs text-slate-400">
+                  <p className="text-xs text-secondary">
                     Capture dual-channel EOG voltage windows (CH0: Horizontal, CH1: Vertical), store in MongoDB, and export for training.
                   </p>
                 </div>
@@ -752,8 +755,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                     onClick={() => setIsCapturingActive(!isCapturingActive)}
                     className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer flex items-center gap-1.5 ${
                       isCapturingActive 
-                        ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-300' 
-                        : 'bg-slate-800 border-slate-700 text-slate-400'
+                        ? 'bg-emerald-50 border-emerald-300 text-emerald-800' 
+                        : 'bg-surface border-hairline text-secondary'
                     }`}
                   >
                     <Activity size={14} className={isCapturingActive ? 'animate-pulse' : ''} />
@@ -761,7 +764,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                   </button>
                   <button
                     onClick={loadDatasetInfo}
-                    className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition-all cursor-pointer"
+                    className="p-2 rounded-xl bg-surface hover:bg-subtle border border-hairline text-secondary hover:text-ink transition-all cursor-pointer"
                     title="Refresh Stats"
                   >
                     <RefreshCw size={14} />
@@ -770,36 +773,36 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
               </div>
 
               {/* LIVE STAGED SAMPLE PREVIEW CARD */}
-              <div className="p-5 rounded-2xl bg-slate-950/80 border-2 border-slate-800 relative overflow-hidden shadow-xl">
+              <div className="p-5 rounded-2xl bg-inset border border-hairline relative overflow-hidden">
                 {stagedSample ? (
-                  <div className="space-y-4 animate-in fade-in duration-150">
+                  <div className="space-y-4 animate-in duration-150">
                     <div className="flex items-center justify-between flex-wrap gap-2">
-                      <div className="flex items-center gap-2.5">
-                        <span className={`px-3 py-1 rounded-xl text-xs font-black tracking-wide border ${
-                          stagedSample.label === 'LOOK_LEFT' ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40' :
-                          stagedSample.label === 'LOOK_RIGHT' ? 'bg-fuchsia-500/20 text-fuchsia-300 border-fuchsia-500/40' :
-                          stagedSample.label === 'DOUBLE_BLINK' ? 'bg-amber-500/20 text-amber-300 border-amber-500/40' :
-                          stagedSample.label === 'TRIPLE_BLINK' ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40' :
-                          'bg-slate-500/20 text-slate-300 border-slate-500/40'
+                      <div className="flex items-center gap-2.5 flex-wrap">
+                        <span className={`px-3 py-1 rounded-xl text-xs font-bold tracking-wide border ${
+                          stagedSample.label === 'LOOK_LEFT' ? 'bg-teal-50 text-teal-800 border-teal-200' :
+                          stagedSample.label === 'LOOK_RIGHT' ? 'bg-blue-50 text-blue-700 border-blue-200' :
+                          stagedSample.label === 'DOUBLE_BLINK' ? 'bg-amber-50 text-amber-800 border-amber-200' :
+                          stagedSample.label === 'TRIPLE_BLINK' ? 'bg-emerald-50 text-emerald-800 border-emerald-200' :
+                          'bg-slate-100 text-slate-700 border-slate-300'
                         }`}>
                           {stagedSample.label.replace('_', ' ')}
                         </span>
-                        <span className="text-xs text-slate-400">
-                          Source: <span className="font-mono text-cyan-400 uppercase">{stagedSample.source}</span>
+                        <span className="text-xs text-secondary">
+                          Source: <span className="font-mono text-teal-700 uppercase font-semibold">{stagedSample.source}</span>
                         </span>
-                        <span className="text-xs text-slate-500">|</span>
-                        <span className="text-xs text-slate-400">
-                          Window: <span className="font-mono text-white">200 pts (1.0s @ 200Hz)</span>
+                        <span className="text-xs text-muted">|</span>
+                        <span className="text-xs text-secondary">
+                          Window: <span className="font-mono text-ink">200 pts (1.0s @ 200Hz)</span>
                         </span>
                       </div>
 
                       {/* Legend */}
                       <div className="flex items-center gap-3 text-[11px] font-medium">
-                        <span className="flex items-center gap-1 text-cyan-400">
-                          <span className="w-2.5 h-2.5 rounded-full bg-cyan-400"></span> CH0 (Horizontal)
+                        <span className="flex items-center gap-1 text-teal-700">
+                          <span className="w-2.5 h-2.5 rounded-full bg-teal-600"></span> CH0 (Horizontal)
                         </span>
-                        <span className="flex items-center gap-1 text-rose-400">
-                          <span className="w-2.5 h-2.5 rounded-full bg-rose-400"></span> CH1 (Vertical)
+                        <span className="flex items-center gap-1 text-red-700">
+                          <span className="w-2.5 h-2.5 rounded-full bg-red-600"></span> CH1 (Vertical)
                         </span>
                       </div>
                     </div>
@@ -825,26 +828,26 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                         }
 
                         return (
-                          <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-24 bg-slate-950 rounded-xl border border-slate-800 p-1">
-                            <line x1="0" y1={midY} x2={width} y2={midY} stroke="#1e293b" strokeDasharray="3 3" />
-                            <path d={hPath} fill="none" stroke="#22d3ee" strokeWidth="2" strokeLinecap="round" />
-                            <path d={vPath} fill="none" stroke="#f43f5e" strokeWidth="2" strokeLinecap="round" />
+                          <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-24 bg-surface rounded-xl border border-hairline p-1">
+                            <line x1="0" y1={midY} x2={width} y2={midY} stroke="#dcd7cb" strokeDasharray="3 3" />
+                            <path d={hPath} fill="none" stroke="#0d6e6e" strokeWidth="2" strokeLinecap="round" />
+                            <path d={vPath} fill="none" stroke="#b91c1c" strokeWidth="2" strokeLinecap="round" />
                           </svg>
                         );
                       })()}
                     </div>
 
                     {/* Metrics Banner */}
-                    <div className="flex items-center justify-between text-xs text-slate-400 px-1">
+                    <div className="flex items-center justify-between text-xs text-secondary px-1 flex-wrap gap-2">
                       <div>
-                        Peak H: <span className="font-mono text-cyan-300">±{stagedSample.metrics?.horizontalPeak} µV</span>
+                        Peak H: <span className="font-mono text-teal-700 font-semibold">±{stagedSample.metrics?.horizontalPeak} µV</span>
                         {'  '}|{'  '}
-                        Peak V: <span className="font-mono text-rose-300">+{stagedSample.metrics?.verticalPeak} µV</span>
+                        Peak V: <span className="font-mono text-red-700 font-semibold">+{stagedSample.metrics?.verticalPeak} µV</span>
                         {'  '}|{'  '}
-                        RMS: <span className="font-mono text-slate-300">{stagedSample.metrics?.rms} µV</span>
+                        RMS: <span className="font-mono text-ink font-semibold">{stagedSample.metrics?.rms} µV</span>
                       </div>
-                      <div className="text-[11px] text-amber-300 font-semibold flex items-center gap-1">
-                        <span>⌨ Press [Enter] to Save | [Esc] to Discard</span>
+                      <div className="text-[11px] text-amber-700 font-semibold flex items-center gap-1">
+                        <span>Press [Enter] to Save | [Esc] to Discard</span>
                       </div>
                     </div>
 
@@ -853,14 +856,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                       <button
                         disabled={isSavingSample}
                         onClick={saveStagedSample}
-                        className="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-slate-950 font-black text-sm flex items-center justify-center gap-2 shadow-lg cursor-pointer transition-all"
+                        className="flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-xs cursor-pointer transition-all"
                       >
                         <CheckCircle2 size={18} />
-                        {isSavingSample ? 'Saving to Database...' : 'Confirm & Save to Dataset (Enter ↵)'}
+                        {isSavingSample ? 'Saving to Database...' : 'Confirm & Save to Dataset (Enter)'}
                       </button>
                       <button
                         onClick={() => setStagedSample(null)}
-                        className="px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-rose-950/60 border border-slate-700 hover:border-rose-500/40 text-slate-300 hover:text-rose-300 font-semibold text-sm flex items-center gap-1.5 cursor-pointer transition-all"
+                        className="px-5 py-2.5 rounded-xl bg-surface hover:bg-rose-50 border border-hairline hover:border-rose-300 text-secondary hover:text-rose-700 font-semibold text-sm flex items-center gap-1.5 cursor-pointer transition-all"
                       >
                         <X size={16} /> Discard (Esc)
                       </button>
@@ -868,15 +871,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                   </div>
                 ) : (
                   <div className="py-6 flex flex-col items-center justify-center text-center space-y-3">
-                    <div className="w-12 h-12 rounded-2xl bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-center text-cyan-400">
+                    <div className="w-12 h-12 rounded-2xl bg-teal-50 border border-teal-200 flex items-center justify-center text-teal-700">
                       <Activity size={24} className={isCapturingActive ? 'animate-pulse' : ''} />
                     </div>
                     <div>
-                      <h5 className="font-bold text-white text-sm">
+                      <h5 className="font-bold text-ink text-sm">
                         {isCapturingActive ? 'Waiting for Live Eye Gesture...' : 'Capture Currently Paused'}
                       </h5>
-                      <p className="text-xs text-slate-400 max-w-md mt-0.5">
-                        Make an eye movement with your connected NPG Lite board, use keyboard (<span className="text-cyan-300 font-mono">←, →, 2, 3</span>), or click below to trigger a sample.
+                      <p className="text-xs text-secondary max-w-md mt-0.5">
+                        Make an eye movement with your connected NPG Lite board, use keyboard (<span className="text-teal-700 font-mono font-semibold">←, →, 2, 3</span>), or click below to trigger a sample.
                       </p>
                     </div>
 
@@ -884,33 +887,33 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                     <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
                       <button
                         onClick={() => handleManualCapture('LOOK_LEFT')}
-                        className="px-3 py-1.5 rounded-lg bg-cyan-950/50 hover:bg-cyan-900/60 border border-cyan-500/40 text-cyan-300 text-xs font-semibold cursor-pointer transition-all"
+                        className="px-3 py-1.5 rounded-lg bg-teal-50 hover:bg-teal-100 border border-teal-200 text-teal-800 text-xs font-semibold cursor-pointer transition-all"
                       >
                         ← Look Left
                       </button>
                       <button
                         onClick={() => handleManualCapture('LOOK_RIGHT')}
-                        className="px-3 py-1.5 rounded-lg bg-fuchsia-950/50 hover:bg-fuchsia-900/60 border border-fuchsia-500/40 text-fuchsia-300 text-xs font-semibold cursor-pointer transition-all"
+                        className="px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-700 text-xs font-semibold cursor-pointer transition-all"
                       >
                         → Look Right
                       </button>
                       <button
                         onClick={() => handleManualCapture('DOUBLE_BLINK')}
-                        className="px-3 py-1.5 rounded-lg bg-amber-950/50 hover:bg-amber-900/60 border border-amber-500/40 text-amber-300 text-xs font-semibold cursor-pointer transition-all"
+                        className="px-3 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 text-xs font-semibold cursor-pointer transition-all"
                       >
-                        👀 Double Blink
+                        Double Blink
                       </button>
                       <button
                         onClick={() => handleManualCapture('TRIPLE_BLINK')}
-                        className="px-3 py-1.5 rounded-lg bg-emerald-950/50 hover:bg-emerald-900/60 border border-emerald-500/40 text-emerald-300 text-xs font-semibold cursor-pointer transition-all"
+                        className="px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-xs font-semibold cursor-pointer transition-all"
                       >
-                        👁️ Triple Blink
+                        Triple Blink
                       </button>
                       <button
                         onClick={() => handleManualCapture('REST')}
-                        className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-300 text-xs font-semibold cursor-pointer transition-all"
+                        className="px-3 py-1.5 rounded-lg bg-surface hover:bg-subtle border border-hairline text-secondary text-xs font-semibold cursor-pointer transition-all"
                       >
-                        💤 Rest / Baseline
+                        Rest / Baseline
                       </button>
                     </div>
                   </div>
@@ -920,47 +923,47 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
               {/* DATASET DISTRIBUTION COUNTERS */}
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
-                  <h5 className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-                    <Database size={14} className="text-cyan-400" />
+                  <h5 className="text-xs font-bold uppercase tracking-wider text-secondary flex items-center gap-1.5">
+                    <Database size={14} className="text-teal-700" />
                     Dataset Class Distribution
                   </h5>
-                  <span className="text-xs text-slate-400">
-                    Total: <strong className="text-white font-mono">{datasetStats.total}</strong> samples
+                  <span className="text-xs text-secondary">
+                    Total: <strong className="text-ink font-mono">{datasetStats.total}</strong> samples
                   </span>
                 </div>
 
                 <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
                   {[
-                    { label: 'Look Left', count: datasetStats.LOOK_LEFT, color: 'border-cyan-500/40 text-cyan-300 bg-cyan-950/20' },
-                    { label: 'Look Right', count: datasetStats.LOOK_RIGHT, color: 'border-fuchsia-500/40 text-fuchsia-300 bg-fuchsia-950/20' },
-                    { label: 'Double Blink', count: datasetStats.DOUBLE_BLINK, color: 'border-amber-500/40 text-amber-300 bg-amber-950/20' },
-                    { label: 'Triple Blink', count: datasetStats.TRIPLE_BLINK, color: 'border-emerald-500/40 text-emerald-300 bg-emerald-950/20' },
-                    { label: 'Rest Baseline', count: datasetStats.REST, color: 'border-slate-600 text-slate-300 bg-slate-900/40' }
+                    { label: 'Look Left', count: datasetStats.LOOK_LEFT, color: 'border-teal-200 text-teal-800 bg-teal-50' },
+                    { label: 'Look Right', count: datasetStats.LOOK_RIGHT, color: 'border-blue-200 text-blue-700 bg-blue-50' },
+                    { label: 'Double Blink', count: datasetStats.DOUBLE_BLINK, color: 'border-amber-200 text-amber-800 bg-amber-50' },
+                    { label: 'Triple Blink', count: datasetStats.TRIPLE_BLINK, color: 'border-emerald-200 text-emerald-800 bg-emerald-50' },
+                    { label: 'Rest Baseline', count: datasetStats.REST, color: 'border-hairline text-secondary bg-inset' }
                   ].map((item, idx) => (
                     <div key={idx} className={`p-3 rounded-xl border ${item.color} flex flex-col justify-between`}>
                       <span className="text-[11px] font-semibold opacity-80">{item.label}</span>
-                      <span className="text-xl font-black font-mono mt-1">{item.count}</span>
+                      <span className="text-xl font-extrabold font-mono mt-1">{item.count}</span>
                     </div>
                   ))}
                 </div>
               </div>
 
               {/* ACTION TOOLBAR: EXPORT & CLEAR */}
-              <div className="p-4 rounded-xl bg-slate-950/60 border border-slate-800 flex flex-wrap items-center justify-between gap-3">
-                <div className="text-xs text-slate-400">
+              <div className="p-4 rounded-xl bg-inset border border-hairline flex flex-wrap items-center justify-between gap-3">
+                <div className="text-xs text-secondary">
                   <span>Export format ready for 1D CNN PyTorch/TensorFlow training.</span>
                 </div>
 
                 <div className="flex items-center gap-2">
                   <button
                     onClick={handleExportDataset}
-                    className="px-4 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 shadow-md cursor-pointer transition-all"
+                    className="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs flex items-center gap-1.5 shadow-xs cursor-pointer transition-all"
                   >
                     <Download size={14} /> Export Dataset (.JSON)
                   </button>
                   <button
                     onClick={handleClearDataset}
-                    className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-rose-950/60 border border-slate-700 hover:border-rose-500/40 text-slate-400 hover:text-rose-300 text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-all"
+                    className="px-3 py-2 rounded-xl bg-surface hover:bg-rose-50 border border-hairline hover:border-rose-300 text-secondary hover:text-rose-700 text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-all"
                   >
                     <Trash2 size={14} /> Clear Dataset
                   </button>
@@ -970,26 +973,26 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
               {/* RECENT SAMPLES TABLE */}
               {recentSamples.length > 0 && (
                 <div className="space-y-2">
-                  <h5 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                  <h5 className="text-xs font-bold uppercase tracking-wider text-secondary">
                     Recent Captured Samples ({recentSamples.length})
                   </h5>
-                  <div className="max-h-48 overflow-y-auto rounded-xl border border-slate-800 divide-y divide-slate-800/60 bg-slate-950/40">
+                  <div className="max-h-48 overflow-y-auto rounded-xl border border-hairline divide-y bg-surface">
                     {recentSamples.slice(0, 10).map((sample, idx) => (
-                      <div key={sample._id || idx} className="p-2.5 flex items-center justify-between hover:bg-slate-900/60 transition-all text-xs">
+                      <div key={sample._id || idx} className="p-2.5 flex items-center justify-between hover:bg-inset transition-all text-xs">
                         <div className="flex items-center gap-2">
                           <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                            sample.label === 'LOOK_LEFT' ? 'bg-cyan-500/20 text-cyan-300' :
-                            sample.label === 'LOOK_RIGHT' ? 'bg-fuchsia-500/20 text-fuchsia-300' :
-                            sample.label === 'DOUBLE_BLINK' ? 'bg-amber-500/20 text-amber-300' :
-                            sample.label === 'TRIPLE_BLINK' ? 'bg-emerald-500/20 text-emerald-300' :
-                            'bg-slate-500/20 text-slate-300'
+                            sample.label === 'LOOK_LEFT' ? 'bg-teal-50 text-teal-800' :
+                            sample.label === 'LOOK_RIGHT' ? 'bg-blue-50 text-blue-700' :
+                            sample.label === 'DOUBLE_BLINK' ? 'bg-amber-50 text-amber-800' :
+                            sample.label === 'TRIPLE_BLINK' ? 'bg-emerald-50 text-emerald-800' :
+                            'bg-slate-100 text-slate-700'
                           }`}>
                             {sample.label}
                           </span>
-                          <span className="text-slate-400 font-mono text-[11px]">
+                          <span className="text-secondary font-mono text-[11px]">
                             {sample.createdAt ? new Date(sample.createdAt).toLocaleTimeString() : 'Recently'}
                           </span>
-                          <span className="text-slate-500 text-[10px]">
+                          <span className="text-muted text-[10px]">
                             ({sample.source})
                           </span>
                         </div>
@@ -997,7 +1000,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                         <div className="flex items-center gap-2">
                           <button
                             onClick={() => handleDeleteSample(sample._id)}
-                            className="p-1 rounded text-slate-500 hover:text-rose-400 transition-all cursor-pointer"
+                            className="p-1 rounded text-muted hover:text-rose-700 transition-all cursor-pointer"
                             title="Delete this sample"
                           >
                             <Trash2 size={13} />
@@ -1013,11 +1016,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
         </div>
 
         {/* Footer with Save Button */}
-        <div className="px-6 py-4 border-t border-slate-800 bg-slate-950/80 flex items-center justify-between">
-          <span className="text-xs text-slate-500">MongoDB Synced Configuration</span>
+        <div className="px-6 py-4 border-t border-hairline bg-inset flex items-center justify-between shrink-0">
+          <span className="text-xs text-muted">MongoDB Synced Configuration</span>
           <button
             onClick={saveSettings}
-            className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-slate-950 font-bold text-sm flex items-center gap-2 shadow-lg cursor-pointer transition-all"
+            className="px-6 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-bold text-sm flex items-center gap-2 shadow-sm cursor-pointer transition-all"
           >
             <Save size={16} /> Save Changes
           </button>

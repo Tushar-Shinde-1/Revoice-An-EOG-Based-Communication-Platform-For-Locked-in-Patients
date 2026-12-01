@@ -151,7 +151,6 @@ class EyeInputManager {
       this.lastDirectionGesture = finalGesture;
       this.lastDirectionTime = now;
     }
-
     const event: EyeGestureEvent = {
       gesture: finalGesture,
       timestamp: now,

@@ -217,25 +217,17 @@ export const App: React.FC = () => {
   }, []);
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#070913] text-slate-100 relative overflow-x-hidden selection:bg-cyan-500 selection:text-black">
-
-      {/* Background Ambient Glows */}
-      <div className="fixed inset-0 pointer-events-none overflow-hidden z-0">
-        <div className="absolute -top-40 -left-40 w-96 h-96 rounded-full bg-cyan-600/10 blur-[120px]"></div>
-        <div className="absolute top-1/2 -right-40 w-96 h-96 rounded-full bg-purple-600/10 blur-[120px]"></div>
-        <div className="absolute -bottom-40 left-1/3 w-96 h-96 rounded-full bg-blue-600/10 blur-[120px]"></div>
-      </div>
-
+    <div className="min-h-screen flex flex-col bg-canvas text-ink relative overflow-x-hidden">
       {/* TOP BAR: BRANDING + CORNER PANELS */}
-      <header className="relative z-20 px-4 md:px-8 py-3 border-b border-slate-800/80 bg-slate-950/70 backdrop-blur-xl flex items-center justify-between gap-4">
+      <header className="relative z-20 px-4 md:px-8 py-3 border-b border-hairline bg-surface flex items-center justify-between gap-4 shadow-xs">
 
         {/* Left Corner: Caregiver Settings & Hardware Calibration */}
         <div className="flex items-center gap-3">
           <button
             onClick={() => setIsSettingsOpen(true)}
-            className="px-3.5 py-2 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/70 text-slate-300 hover:text-cyan-300 flex items-center gap-2 text-xs md:text-sm font-semibold transition-all shadow-sm cursor-pointer group"
+            className="px-3.5 py-2 rounded-xl bg-inset hover:bg-subtle border border-hairline text-ink hover:text-teal-800 flex items-center gap-2 text-xs md:text-sm font-semibold transition-all cursor-pointer group"
           >
-            <Settings size={17} className="group-hover:rotate-45 transition-transform duration-300 text-purple-400" />
+            <Settings size={17} className="group-hover:rotate-45 transition-transform text-teal-700" />
             <span className="hidden sm:inline">Caregiver Settings & Calibration</span>
             <span className="sm:hidden">Settings</span>
           </button>
@@ -243,15 +235,15 @@ export const App: React.FC = () => {
 
         {/* Center: Revoice Title & Patient Status Indicator */}
         <div className="flex flex-col items-center justify-center">
-          <div className="flex items-center gap-2">
-            <h1 className="text-xl md:text-2xl font-black tracking-tight text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 via-teal-300 to-purple-400">
+          <div className="flex items-center gap-2.5">
+            <h1 className="text-xl md:text-2xl font-extrabold tracking-tight text-ink">
               REVOICE
             </h1>
-            <span className="px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 text-[10px] font-bold tracking-widest border border-cyan-500/30 uppercase">
-              LIS EYE ASSISTANT
+            <span className="px-2.5 py-0.5 rounded-full bg-teal-50 text-teal-800 text-[10px] font-bold tracking-widest border border-teal-200 uppercase">
+              LIS Eye Assistant
             </span>
           </div>
-          <p className="text-[11px] text-slate-400 hidden sm:block">
+          <p className="text-[11px] text-muted hidden sm:block">
             Locked-In Syndrome Autonomous Eye-Communication System
           </p>
         </div>
@@ -263,15 +255,15 @@ export const App: React.FC = () => {
               setIsHealthOpen(true);
               setUnreadRequests(0);
             }}
-            className="relative px-3.5 py-2 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/70 text-slate-300 hover:text-emerald-300 flex items-center gap-2 text-xs md:text-sm font-semibold transition-all shadow-sm cursor-pointer"
+            className="relative px-3.5 py-2 rounded-xl bg-inset hover:bg-subtle border border-hairline text-ink hover:text-teal-800 flex items-center gap-2 text-xs md:text-sm font-semibold transition-all cursor-pointer"
           >
-            <Activity size={17} className="text-emerald-400" />
+            <Activity size={17} className="text-emerald-700" />
             <span className="hidden sm:inline">Health Monitoring & Vitals</span>
             <span className="sm:hidden">Vitals</span>
 
             {/* Unread Alert Badge */}
             {unreadRequests > 0 && (
-              <span className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-rose-500 text-white text-[10px] font-black flex items-center justify-center shadow-lg animate-bounce">
+              <span className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center shadow">
                 {unreadRequests}
               </span>
             )}
@@ -280,7 +272,7 @@ export const App: React.FC = () => {
       </header>
 
       {/* SECTION TABS (Section Traveling via Double-Blink) */}
-      <nav className="relative z-10 px-4 md:px-8 py-3 bg-slate-950/40 border-b border-slate-800/60 flex items-center justify-center gap-3 md:gap-6">
+      <nav className="relative z-10 px-4 md:px-8 py-3 bg-surface border-b border-hairline flex items-center justify-center gap-3 md:gap-5">
         {SECTIONS.map((sec, idx) => {
           const isActive = currentSectionIndex === idx;
           return (
@@ -294,16 +286,16 @@ export const App: React.FC = () => {
                 speechService.speak(`Switched to ${sec.label}`);
               }}
               className={`
-                px-4 md:px-6 py-2.5 rounded-2xl flex items-center gap-2.5 text-sm md:text-base font-bold transition-all duration-300 border-2 cursor-pointer
+                px-4 md:px-6 py-2.5 rounded-xl flex items-center gap-2.5 text-sm md:text-base font-semibold transition-all duration-200 border cursor-pointer
                 ${isActive
-                  ? 'section-tab-active bg-cyan-950/40 border-cyan-400 text-white shadow-lg'
-                  : 'bg-slate-900/40 border-slate-800 text-slate-400 hover:text-slate-200 hover:border-slate-700'}
+                  ? 'section-tab-active'
+                  : 'bg-inset border-hairline text-secondary hover:text-ink hover:border-strong'}
               `}
             >
-              <span className={isActive ? 'text-cyan-400' : 'text-slate-500'}>{sec.icon}</span>
+              <span className={isActive ? 'text-white' : 'text-muted'}>{sec.icon}</span>
               <span>{sec.label}</span>
               {isActive && (
-                <span className="w-2 h-2 rounded-full bg-cyan-400 animate-ping ml-1"></span>
+                <span className="w-2 h-2 rounded-full bg-white ml-1"></span>
               )}
             </button>
           );
@@ -345,85 +337,83 @@ export const App: React.FC = () => {
             triggerSelect={triggerSelect}
             onSelectHandled={() => setTriggerSelect(false)}
             activeItemCount={handleActiveItemCount}
-            lastGesture={lastGesture}
           />
         )}
       </main>
 
       {/* EYE MOVEMENT SIMULATOR & HARDWARE STATUS FOOTER */}
-      <footer className="relative z-20 px-4 md:px-8 py-3 bg-slate-950/90 border-t border-slate-800/80 backdrop-blur-xl flex flex-col md:flex-row items-center justify-between gap-3">
+      <footer className="relative z-20 px-4 md:px-8 py-3 bg-surface border-t border-hairline flex flex-col md:flex-row items-center justify-between gap-3">
 
         {/* Live Detected Eye Gesture Badge */}
-        <div className="flex items-center gap-3">
-          <div className="flex items-center gap-2 text-xs text-slate-400">
-            <Eye size={16} className="text-cyan-400" />
-            <span className="font-semibold text-slate-300">Eye Signal:</span>
+        <div className="flex items-center gap-3 flex-wrap">
+          <div className="flex items-center gap-2 text-xs text-secondary">
+            <Eye size={16} className="text-teal-700" />
+            <span className="font-semibold text-ink">Eye Signal:</span>
           </div>
 
           <div className={`
-            px-3 py-1 rounded-xl font-mono text-xs md:text-sm font-black tracking-wider transition-all duration-300 border
-            ${gestureFlash === 'LOOK_LEFT' ? 'bg-cyan-500 text-slate-950 border-cyan-300 scale-110' :
-              gestureFlash === 'LOOK_RIGHT' ? 'bg-purple-500 text-slate-950 border-purple-300 scale-110' :
-                gestureFlash === 'DOUBLE_BLINK' ? 'bg-amber-400 text-slate-950 border-amber-200 scale-110' :
-                  gestureFlash === 'TRIPLE_BLINK' ? 'bg-emerald-400 text-slate-950 border-emerald-200 scale-110' :
-                    'bg-slate-900 text-slate-400 border-slate-800'}
+            px-3 py-1 rounded-lg font-mono text-xs md:text-sm font-bold tracking-wider transition-all duration-200 border
+            ${gestureFlash === 'LOOK_LEFT' ? 'bg-teal-600 text-white border-teal-700' :
+              gestureFlash === 'LOOK_RIGHT' ? 'bg-blue-600 text-white border-blue-600' :
+                gestureFlash === 'DOUBLE_BLINK' ? 'bg-amber-500 text-white border-amber-500' :
+                  gestureFlash === 'TRIPLE_BLINK' ? 'bg-emerald-600 text-white border-emerald-600' :
+                    'bg-inset text-secondary border-hairline'}
           `}>
             {lastGesture || 'READY (WAITING FOR EYE GESTURE)'}
           </div>
 
           <button
             onClick={() => setIsSettingsOpen(true)}
-            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer transition-all ${
-              use1dCnn
-                ? 'bg-purple-500/20 text-purple-300 border-purple-500/40'
-                : 'bg-slate-900 text-cyan-300 border-slate-700'
-            }`}
+            className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border cursor-pointer transition-all ${use1dCnn
+              ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
+              : 'bg-teal-50 text-teal-800 border-teal-200'
+              }`}
             title="Change in Caregiver Settings"
           >
-            {use1dCnn ? `🧠 1D CNN${lastClassificationTag?.startsWith('1D CNN') ? ` · ${lastClassificationTag.replace('1D CNN ', '')}` : ''}` : '⚡ Direct Signal'}
+            {use1dCnn ? `1D CNN${lastClassificationTag?.startsWith('1D CNN') ? ` · ${lastClassificationTag.replace('1D CNN ', '')}` : ''}` : 'Direct Signal'}
           </button>
 
-          <div className="text-[11px] text-slate-500 hidden lg:block">
-            (Single Blinks: <span className="text-emerald-400">Safely Suppressed</span>)
+          <div className="text-[11px] text-muted hidden lg:block">
+            (Single Blinks: <span className="text-emerald-700 font-medium">Safely Suppressed</span>)
           </div>
         </div>
 
         {/* Interactive Eye Simulator Buttons (Allows direct testing without hardware) */}
-        <div className="flex items-center gap-2">
-          <span className="text-xs text-slate-400 font-semibold mr-1 hidden sm:inline">
+        <div className="flex items-center gap-2 flex-wrap">
+          <span className="text-xs text-secondary font-semibold mr-1 hidden sm:inline">
             Simulator:
           </span>
 
           <button
             onClick={() => eyeInputManager.emitGesture('LOOK_LEFT', 'simulator')}
-            className="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-cyan-300 text-xs font-bold border border-slate-700 flex items-center gap-1 cursor-pointer transition-all active:scale-95"
+            className="px-2.5 py-1.5 rounded-lg bg-inset hover:bg-subtle text-ink text-xs font-semibold border border-hairline flex items-center gap-1 cursor-pointer transition-all active:scale-95"
             title="Press Left Arrow or 'A'"
           >
-            <ChevronLeft size={14} /> Look Left [←]
+            <ChevronLeft size={14} className="text-teal-700" /> Look Left [←]
           </button>
 
           <button
             onClick={() => eyeInputManager.emitGesture('LOOK_RIGHT', 'simulator')}
-            className="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-purple-300 text-xs font-bold border border-slate-700 flex items-center gap-1 cursor-pointer transition-all active:scale-95"
+            className="px-2.5 py-1.5 rounded-lg bg-inset hover:bg-subtle text-ink text-xs font-semibold border border-hairline flex items-center gap-1 cursor-pointer transition-all active:scale-95"
             title="Press Right Arrow or 'D'"
           >
-            Look Right [→] <ChevronRight size={14} />
+            Look Right [→] <ChevronRight size={14} className="text-blue-700" />
           </button>
 
           <button
             onClick={() => eyeInputManager.emitGesture('DOUBLE_BLINK', 'simulator')}
-            className="px-2.5 py-1.5 rounded-lg bg-emerald-950/60 hover:bg-emerald-900/80 text-emerald-300 text-xs font-bold border border-emerald-500/40 flex items-center gap-1 cursor-pointer transition-all active:scale-95"
+            className="px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-semibold border border-amber-200 flex items-center gap-1 cursor-pointer transition-all active:scale-95"
             title="Press '2' or 'B' (Double Blink selects/speaks)"
           >
-            👁️👁️ Double Blink [2]
+            Double Blink [2]
           </button>
 
           <button
             onClick={() => eyeInputManager.emitGesture('TRIPLE_BLINK', 'simulator')}
-            className="px-2.5 py-1.5 rounded-lg bg-amber-950/60 hover:bg-amber-900/80 text-amber-300 text-xs font-bold border border-amber-500/40 flex items-center gap-1 cursor-pointer transition-all active:scale-95"
+            className="px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-semibold border border-emerald-200 flex items-center gap-1 cursor-pointer transition-all active:scale-95"
             title="Press '3' or 'T' or Enter (Triple Blink switches sections)"
           >
-            👁️👁️👁️ Triple Blink [3]
+            Triple Blink [3]
           </button>
         </div>
       </footer>

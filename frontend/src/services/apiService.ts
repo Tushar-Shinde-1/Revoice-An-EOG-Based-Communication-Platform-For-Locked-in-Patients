@@ -64,8 +64,9 @@ class ApiService {
     try {
       const url = status ? `${API_BASE_URL}/requests?status=${status}` : `${API_BASE_URL}/requests`;
       const res = await fetch(url);
+      if (!res.ok) return [];
       const json = await res.json();
-      return json.data || [];
+      return Array.isArray(json?.data) ? json.data : [];
     } catch (err) {
       console.warn('API getRequests fallback:', err);
       return [];
@@ -106,8 +107,9 @@ class ApiService {
   async getLatestHealth(): Promise<HealthTelemetryData | null> {
     try {
       const res = await fetch(`${API_BASE_URL}/health/latest`);
+      if (!res.ok) return null;
       const json = await res.json();
-      return json.data || null;
+      return json?.data || null;
     } catch (err) {
       console.warn('API getLatestHealth fallback:', err);
       return null;

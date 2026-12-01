@@ -136,7 +136,7 @@ export const CATEGORIES: CategoryItem[] = [
     id: 'sos',
     label: 'EMERGENCY SOS',
     speech: 'EMERGENCY! I need immediate help right now!',
-    icon: <BellRing size={44} className="text-red-400 animate-pulse" />,
+    icon: <BellRing size={44} className="text-red-700 animate-pulse" />,
     color: '#dc2626',
     subItems: [
       { id: 'sos_urgent', label: '🚨 URGENT NURSE', speech: 'EMERGENCY! Caregiver, please come to the bed immediately!', icon: '🚨' },
@@ -174,7 +174,7 @@ export const DailyCommunication: React.FC<DailyCommunicationProps> = ({
   // Compute active list
   const currentItems = isSubMenu
     ? [
-        { id: 'back', label: '⬅️ Return / Back', speech: 'Going back to main menu.', icon: '🔙' },
+        { id: 'back', label: 'Return / Back', speech: 'Going back to main menu.', icon: '←' },
         ...(CATEGORIES[activeCategoryIndex]?.subItems || [])
       ]
     : CATEGORIES;
@@ -268,21 +268,21 @@ export const DailyCommunication: React.FC<DailyCommunicationProps> = ({
     <div className="w-full flex flex-col h-full">
       {/* Visual Feedback Toast Notification */}
       {selectedNotification && (
-        <div className="mb-4 py-3 px-6 rounded-2xl bg-emerald-500/20 border border-emerald-400 text-emerald-300 font-bold flex items-center justify-center gap-3 animate-bounce shadow-lg">
-          <CheckCircle2 size={24} className="text-emerald-400" />
+        <div className="mb-4 py-3 px-6 rounded-2xl bg-emerald-50 border border-emerald-300 text-emerald-800 font-bold flex items-center justify-center gap-3 shadow-sm">
+          <CheckCircle2 size={24} className="text-emerald-700" />
           <span className="text-lg md:text-xl">{selectedNotification}</span>
         </div>
       )}
 
       {/* Header breadcrumb if in submenu */}
       {isSubMenu && (
-        <div className="flex items-center gap-3 mb-4 text-cyan-400 font-bold text-lg md:text-xl">
-          <span className="text-slate-400">Daily Activities</span>
+        <div className="flex items-center gap-3 mb-4 text-teal-700 font-bold text-lg md:text-xl flex-wrap">
+          <span className="text-muted">Daily Activities</span>
           <span>&gt;</span>
-          <span className="text-white flex items-center gap-2">
+          <span className="text-ink flex items-center gap-2">
             {CATEGORIES[activeCategoryIndex]?.label}
           </span>
-          <span className="text-xs ml-auto px-3 py-1 rounded-full bg-purple-500/20 text-purple-300 border border-purple-500/40">
+          <span className="text-xs ml-auto px-3 py-1 rounded-full bg-surface text-secondary border border-hairline">
             Look Left / Right to Move • Triple-Blink to Select
           </span>
         </div>
@@ -292,13 +292,13 @@ export const DailyCommunication: React.FC<DailyCommunicationProps> = ({
       {!isSubMenu ? (
         <div className="flex flex-col gap-5 flex-1">
           {suggestedNeeds.length > 0 && (
-            <div className="p-3.5 rounded-2xl bg-gradient-to-r from-cyan-950/40 via-slate-900/70 to-purple-950/40 border border-cyan-500/30">
+            <div className="p-3.5 rounded-2xl bg-teal-50 border border-teal-200">
               <div className="flex items-center justify-between mb-2.5 px-1">
-                <span className="text-xs md:text-sm font-bold text-cyan-300 flex items-center gap-1.5">
-                  <Sparkles size={14} className="text-amber-400" />
+                <span className="text-xs md:text-sm font-bold text-teal-800 flex items-center gap-1.5">
+                  <Sparkles size={14} className="text-teal-700" />
                   Personalized Quick Needs ({modelTag})
                 </span>
-                <span className="text-[11px] text-slate-400">
+                <span className="text-[11px] text-secondary">
                   1-Step Eye Select • Reduces eye movements
                 </span>
               </div>
@@ -310,20 +310,20 @@ export const DailyCommunication: React.FC<DailyCommunicationProps> = ({
                       key={rec.id}
                       onClick={() => triggerAction(rec.category, rec.label, rec.speechText)}
                       className={`
-                        relative p-3 rounded-xl border-2 text-left flex items-center gap-3 cursor-pointer transition-all
-                        bg-slate-900/80 border-cyan-500/30 hover:border-cyan-400
-                        ${isFocused ? 'eye-focus-active !border-cyan-300 scale-[1.02]' : ''}
+                        relative p-3 rounded-xl border-2 text-left flex items-center gap-3 cursor-pointer transition-all shadow-xs
+                        bg-surface border-teal-200 hover:border-teal-600
+                        ${isFocused ? 'eye-focus-active' : ''}
                       `}
                     >
                       {isFocused && (
-                        <div className="absolute -top-2.5 right-2 px-2 py-0.5 rounded-full bg-cyan-400 text-slate-950 font-black text-[10px] uppercase tracking-wider shadow">
+                        <div className="absolute -top-2.5 right-2 px-2 py-0.5 rounded-full bg-teal-600 text-white font-bold text-[10px] uppercase tracking-wider shadow-xs">
                           Quick Select
                         </div>
                       )}
                       <span className="text-2xl md:text-3xl shrink-0">{rec.icon}</span>
                       <div className="min-w-0">
-                        <div className="text-sm font-bold text-white truncate">{rec.label}</div>
-                        <div className="text-[11px] text-cyan-300/80 truncate">{rec.reason}</div>
+                        <div className="text-sm font-bold text-ink truncate">{rec.label}</div>
+                        <div className="text-[11px] text-teal-700 truncate">{rec.reason}</div>
                       </div>
                     </button>
                   );
@@ -343,10 +343,10 @@ export const DailyCommunication: React.FC<DailyCommunicationProps> = ({
                 key={cat.id}
                 className={`
                   relative p-5 md:p-6 rounded-2xl flex flex-col items-center justify-center text-center cursor-pointer
-                  transition-all duration-300
-                  ${isSOS ? 'bg-red-950/40 border-red-500/40 hover:bg-red-900/50' : 'bg-slate-900/60 border-slate-700/60 hover:bg-slate-800/80'}
+                  transition-all duration-200 shadow-xs
+                  ${isSOS ? 'bg-red-50 border-red-300 hover:bg-red-100' : 'bg-surface border-hairline hover:bg-inset hover:border-strong'}
                   border-2
-                  ${isFocused ? 'eye-focus-active !border-cyan-300' : ''}
+                  ${isFocused ? 'eye-focus-active' : ''}
                 `}
                 onClick={() => {
                   if (isSOS) handleEmergencySOS();
@@ -358,7 +358,7 @@ export const DailyCommunication: React.FC<DailyCommunicationProps> = ({
               >
                 {/* Active Halo Tag */}
                 {isFocused && (
-                  <div className="absolute -top-3 px-3 py-0.5 rounded-full bg-cyan-400 text-slate-950 font-black text-xs uppercase tracking-wider flex items-center gap-1 shadow-md">
+                  <div className="absolute -top-3 px-3 py-0.5 rounded-full bg-teal-600 text-white font-bold text-xs uppercase tracking-wider flex items-center gap-1 shadow-sm">
                     <Sparkles size={12} /> Focused (Triple-Blink)
                   </div>
                 )}
@@ -366,24 +366,24 @@ export const DailyCommunication: React.FC<DailyCommunicationProps> = ({
                 <div 
                   className="w-16 h-16 md:w-20 md:h-20 rounded-2xl flex items-center justify-center mb-3 transition-transform duration-300"
                   style={{ 
-                    backgroundColor: `${cat.color}22`, 
+                    backgroundColor: `${cat.color}16`, 
                     color: cat.color,
-                    border: `1px solid ${cat.color}44` 
+                    border: `1px solid ${cat.color}38` 
                   }}
                 >
                   {cat.icon}
                 </div>
 
-                <h3 className="text-xl md:text-2xl font-bold text-white mb-1">
+                <h3 className={`text-xl md:text-2xl font-bold mb-1 ${isSOS ? 'text-red-800' : 'text-ink'}`}>
                   {cat.label}
                 </h3>
-                <p className="text-xs md:text-sm text-slate-400 line-clamp-2">
+                <p className={`text-xs md:text-sm line-clamp-2 ${isSOS ? 'text-red-700' : 'text-secondary'}`}>
                   {cat.speech}
                 </p>
 
                 {/* Submenu count badge */}
                 {cat.subItems && (
-                  <div className="mt-2 text-xs px-2.5 py-0.5 rounded-md bg-white/5 text-slate-400 border border-white/10">
+                  <div className={`mt-2 text-xs px-2.5 py-0.5 rounded-md border ${isSOS ? 'bg-red-100 text-red-800 border-red-200' : 'bg-inset text-muted border-hairline'}`}>
                     {cat.subItems.length} Options
                   </div>
                 )}
@@ -404,10 +404,10 @@ export const DailyCommunication: React.FC<DailyCommunicationProps> = ({
                 key={item.id}
                 className={`
                   relative p-4 md:p-6 rounded-2xl flex flex-col items-center justify-center text-center cursor-pointer
-                  transition-all duration-300
-                  ${isBack ? 'bg-purple-950/40 border-purple-500/40' : 'bg-slate-900/70 border-slate-700/60'}
+                  transition-all duration-200 shadow-xs
+                  ${isBack ? 'bg-subtle border-strong hover:bg-slate-200' : 'bg-surface border-hairline hover:bg-inset hover:border-strong'}
                   border-2
-                  ${isFocused ? 'eye-focus-active !border-cyan-300' : ''}
+                  ${isFocused ? 'eye-focus-active' : ''}
                 `}
                 onClick={() => {
                   if (isBack) onExitSubMenu();
@@ -415,18 +415,18 @@ export const DailyCommunication: React.FC<DailyCommunicationProps> = ({
                 }}
               >
                 {isFocused && (
-                  <div className="absolute -top-3 px-3 py-0.5 rounded-full bg-cyan-400 text-slate-950 font-black text-xs uppercase tracking-wider flex items-center gap-1 shadow-md">
+                  <div className="absolute -top-3 px-3 py-0.5 rounded-full bg-teal-600 text-white font-bold text-xs uppercase tracking-wider flex items-center gap-1 shadow-sm">
                     <Sparkles size={12} /> Focused
                   </div>
                 )}
 
-                <div className="text-4xl md:text-5xl mb-2">
+                <div className="text-4xl md:text-5xl mb-2 font-bold text-ink">
                   {item.icon}
                 </div>
-                <h4 className="text-lg md:text-xl font-bold text-white mb-1">
+                <h4 className="text-lg md:text-xl font-bold text-ink mb-1">
                   {item.label}
                 </h4>
-                <p className="text-xs md:text-sm text-slate-400">
+                <p className="text-xs md:text-sm text-secondary">
                   {item.speech}
                 </p>
               </div>
