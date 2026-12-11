@@ -18,6 +18,15 @@ const PatientRequestSchema = new mongoose.Schema({
     type: String,
     required: true
   },
+  translatedText: {
+    type: String,
+    default: ''
+  },
+  language: {
+    type: String,
+    enum: ['en', 'mr', 'hi'],
+    default: 'en'
+  },
   urgency: {
     type: String,
     enum: ['normal', 'urgent', 'emergency'],

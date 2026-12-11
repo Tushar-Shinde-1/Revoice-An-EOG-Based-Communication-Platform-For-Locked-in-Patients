@@ -1,5 +1,5 @@
 import { io, Socket } from 'socket.io-client';
-import type { PatientRequestData, HealthTelemetryData } from './apiService';
+import type { PatientRequestData, HealthTelemetryData, CaregiverSettingsData } from './apiService';
 
 class SocketService {
   private socket: Socket | null = null;
@@ -55,6 +55,12 @@ class SocketService {
     if (!this.socket) return () => {};
     this.socket.on('health_telemetry', callback);
     return () => this.socket?.off('health_telemetry', callback);
+  }
+
+  public onSettingsUpdated(callback: (settings: CaregiverSettingsData) => void): () => void {
+    if (!this.socket) return () => {};
+    this.socket.on('settings_updated', callback);
+    return () => this.socket?.off('settings_updated', callback);
   }
 
   public emitEyeGesture(gesture: string, source: string) {

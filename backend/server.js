@@ -35,11 +35,15 @@ mongoose.connect(MONGO_URI)
     console.error('❌ MongoDB connection error:', err.message);
   });
 
+const { isSarvamConfigured } = require('./services/sarvamService');
+
 // Routes
 app.use('/api/requests', require('./routes/requests'));
 app.use('/api/health', require('./routes/health'));
 app.use('/api/settings', require('./routes/settings'));
 app.use('/api/dataset', require('./routes/dataset'));
+app.use('/api/ai', require('./routes/ai'));
+app.use('/api/analytics', require('./routes/analytics'));
 
 // Root Status Route
 app.get('/api/status', (req, res) => {
@@ -48,6 +52,7 @@ app.get('/api/status', (req, res) => {
     status: 'online',
     version: '1.0.0',
     mongodb: mongoose.connection.readyState === 1 ? 'connected' : 'disconnected',
+    sarvamConfigured: isSarvamConfigured(),
     timestamp: new Date()
   });
 });

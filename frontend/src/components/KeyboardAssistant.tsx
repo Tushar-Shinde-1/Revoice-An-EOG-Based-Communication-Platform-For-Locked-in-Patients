@@ -1,7 +1,10 @@
-import React, { useState, useEffect } from 'react';
-import { Volume2, Check, Sparkles } from 'lucide-react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { Volume2, Check, Sparkles, Languages } from 'lucide-react';
 import { speechService } from '../services/speechService';
-import { apiService } from '../services/apiService';
+import { apiService, SUPPORTED_LANGUAGES } from '../services/apiService';
+import type { SupportedLanguage } from '../services/apiService';
+import { useLanguage } from '../i18n/LanguageContext';
+import { TRANSLATIONS } from '../i18n/translations';
 
 interface KeyboardAssistantProps {
   focusedIndex: number;
@@ -10,33 +13,120 @@ interface KeyboardAssistantProps {
   activeItemCount: (count: number) => void;
 }
 
-const COMMON_WORDS_DICTIONARY = [
-  'HELLO', 'HELP', 'HOW', 'HERE', 'HUNGRY', 'HURT',
-  'THANK', 'THANKS', 'THE', 'THAT', 'THIS', 'THIRSTY', 'TIRED',
-  'PLEASE', 'PAIN', 'PILLOW', 'POSITION', 'PHONE',
-  'YES', 'NO', 'NEED', 'NURSE', 'NOT', 'NOW',
-  'I', 'LOVE', 'YOU', 'LIKE', 'LATER', 'LITTLE',
-  'WATER', 'WASHROOM', 'WANT', 'WHAT', 'WHEN', 'WHERE',
-  'DOCTOR', 'MEDICINE', 'COLD', 'HOT', 'GOOD', 'BAD', 'FAMILY'
+const WORD_DICTIONARIES: Record<SupportedLanguage, string[]> = {
+  en: [
+    'HELLO', 'HELP', 'HOW', 'HERE', 'HUNGRY', 'HURT',
+    'THANK', 'THANKS', 'THE', 'THAT', 'THIS', 'THIRSTY', 'TIRED',
+    'PLEASE', 'PAIN', 'PILLOW', 'POSITION', 'PHONE',
+    'YES', 'NO', 'NEED', 'NURSE', 'NOT', 'NOW',
+    'I', 'LOVE', 'YOU', 'LIKE', 'LATER', 'LITTLE',
+    'WATER', 'WASHROOM', 'WANT', 'WHAT', 'WHEN', 'WHERE',
+    'DOCTOR', 'MEDICINE', 'COLD', 'HOT', 'GOOD', 'BAD', 'FAMILY'
+  ],
+  mr: [
+    'नमस्कार', 'मदत', 'पाणी', 'मला', 'माझे', 'माझी',
+    'कृपया', 'धन्यवाद', 'दुखत', 'डोके', 'औषध', 'डॉक्टर', 'नर्स',
+    'होय', 'नाही', 'जेवण', 'भात', 'सूप', 'थंडी', 'गरम',
+    'पंखा', 'कंबल', 'उशी', 'बेड', 'झोप', 'थकवा',
+    'कुटुंब', 'प्रेम', 'हात', 'चेहरा', 'आता', 'लवकर', 'स्वच्छतागृह'
+  ],
+  hi: [
+    'नमस्ते', 'मदद', 'पानी', 'मुझे', 'मेरा', 'मेरी',
+    'कृपया', 'धन्यवाद', 'दर्द', 'सिर', 'दवा', 'डॉक्टर', 'नर्स',
+    'हाँ', 'नहीं', 'खाना', 'भोजन', 'सूप', 'ठंड', 'गर्मी',
+    'पंखा', 'कंबल', 'तकिया', 'बिस्तर', 'नींद', 'थकान',
+    'परिवार', 'प्यार', 'हाथ', 'चेहरा', 'अभी', 'जल्दी', 'वॉशरूम'
+  ]
+};
+
+type KeyboardItem =
+  | { kind: 'char'; value: string; display?: string; group?: 'vowel' | 'matra' | 'consonant' }
+  | { kind: 'space' }
+  | { kind: 'del' }
+  | { kind: 'clear' }
+  | { kind: 'speak' };
+
+const ENGLISH_LAYOUT: KeyboardItem[] = [
+  ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').map(
+    (ch): KeyboardItem => ({ kind: 'char', value: ch, group: 'consonant' })
+  ),
+  { kind: 'space' },
+  { kind: 'del' },
+  { kind: 'clear' },
+  { kind: 'speak' }
 ];
 
-const QUICK_PHRASES = [
-  'I love you',
-  'Thank you for caring',
-  'Please adjust my pillow',
-  'I am tired, want to sleep',
-  'Can we open the window?',
-  'What time is it?'
+const DEVANAGARI_VOWELS: KeyboardItem[] = [
+  'अ', 'आ', 'इ', 'ई', 'उ', 'ऊ', 'ए', 'ऐ', 'ओ', 'औ'
+].map((ch) => ({ kind: 'char', value: ch, group: 'vowel' }));
+
+const COMMON_MATRAS: KeyboardItem[] = [
+  { kind: 'char', value: 'ा', display: '◌ा', group: 'matra' },
+  { kind: 'char', value: 'ि', display: '◌ि', group: 'matra' },
+  { kind: 'char', value: 'ी', display: '◌ी', group: 'matra' },
+  { kind: 'char', value: 'ु', display: '◌ु', group: 'matra' },
+  { kind: 'char', value: 'ू', display: '◌ू', group: 'matra' },
+  { kind: 'char', value: 'े', display: '◌े', group: 'matra' },
+  { kind: 'char', value: 'ै', display: '◌ै', group: 'matra' },
+  { kind: 'char', value: 'ो', display: '◌ो', group: 'matra' },
+  { kind: 'char', value: 'ौ', display: '◌ौ', group: 'matra' },
+  { kind: 'char', value: 'ं', display: '◌ं', group: 'matra' },
+  { kind: 'char', value: '्', display: '◌्', group: 'matra' }
 ];
 
-// Layout with rows of letters, utility keys
-const KEYBOARD_KEYS = [
-  'A', 'B', 'C', 'D', 'E', 'F',
-  'G', 'H', 'I', 'J', 'K', 'L',
-  'M', 'N', 'O', 'P', 'Q', 'R',
-  'S', 'T', 'U', 'V', 'W', 'X',
-  'Y', 'Z', '␣ SPACE', '⌫ DEL', '🗑️ CLEAR', '🗣️ SPEAK'
+const MARATHI_LAYOUT: KeyboardItem[] = [
+  ...DEVANAGARI_VOWELS,
+  ...COMMON_MATRAS,
+  { kind: 'char', value: 'ः', display: '◌ः', group: 'matra' },
+  ...[
+    'क', 'ख', 'ग', 'घ',
+    'च', 'छ', 'ज', 'झ',
+    'ट', 'ठ', 'ड', 'ढ', 'ण',
+    'त', 'थ', 'द', 'ध', 'न',
+    'प', 'फ', 'ब', 'भ', 'म',
+    'य', 'र', 'ल', 'व',
+    'श', 'ष', 'स', 'ह', 'ळ',
+    'क्ष', 'ज्ञ'
+  ].map((ch): KeyboardItem => ({ kind: 'char', value: ch, group: 'consonant' })),
+  { kind: 'space' },
+  { kind: 'del' },
+  { kind: 'clear' },
+  { kind: 'speak' }
 ];
+
+const HINDI_LAYOUT: KeyboardItem[] = [
+  ...DEVANAGARI_VOWELS,
+  ...COMMON_MATRAS,
+  { kind: 'char', value: 'ँ', display: '◌ँ', group: 'matra' },
+  ...[
+    'क', 'ख', 'ग', 'घ',
+    'च', 'छ', 'ज', 'झ',
+    'ट', 'ठ', 'ड', 'ढ', 'ण',
+    'त', 'थ', 'द', 'ध', 'न',
+    'प', 'फ', 'ब', 'भ', 'म',
+    'य', 'र', 'ल', 'व',
+    'श', 'ष', 'स', 'ह',
+    'क्ष', 'त्र', 'ज्ञ'
+  ].map((ch): KeyboardItem => ({ kind: 'char', value: ch, group: 'consonant' })),
+  { kind: 'space' },
+  { kind: 'del' },
+  { kind: 'clear' },
+  { kind: 'speak' }
+];
+
+const KEYBOARD_LAYOUTS: Record<SupportedLanguage, KeyboardItem[]> = {
+  en: ENGLISH_LAYOUT,
+  mr: MARATHI_LAYOUT,
+  hi: HINDI_LAYOUT
+};
+
+function hasDevanagari(str: string): boolean {
+  return /[\u0900-\u097F]/.test(str);
+}
+
+function hasLatin(str: string): boolean {
+  return /[A-Za-z]/.test(str);
+}
 
 export const KeyboardAssistant: React.FC<KeyboardAssistantProps> = ({
   focusedIndex,
@@ -44,119 +134,264 @@ export const KeyboardAssistant: React.FC<KeyboardAssistantProps> = ({
   onSelectHandled,
   activeItemCount
 }) => {
+  const { language, dict, format } = useLanguage();
   const [text, setText] = useState<string>('');
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [lastActionToast, setLastActionToast] = useState<string | null>(null);
+  const [translatedPreview, setTranslatedPreview] = useState<string | null>(null);
+  const [translationMeta, setTranslationMeta] = useState<string | null>(null);
+  const [isTranslating, setIsTranslating] = useState<boolean>(false);
 
-  // Total selectable items: Keyboard keys + quick suggestions
-  const allSelectables = [...KEYBOARD_KEYS];
+  const activeLayout = useMemo(() => KEYBOARD_LAYOUTS[language], [language]);
+  const activeLangMeta = SUPPORTED_LANGUAGES.find((l) => l.code === language);
+  const isDevanagariLayout = language === 'mr' || language === 'hi';
 
   useEffect(() => {
-    activeItemCount(allSelectables.length);
-  }, [allSelectables.length, activeItemCount]);
+    activeItemCount(activeLayout.length);
+  }, [activeLayout.length, activeItemCount]);
 
-  // Update suggestions when current word changes
+  // Clear stale preview when global language switches
+  useEffect(() => {
+    setTranslatedPreview(null);
+    setTranslationMeta(null);
+  }, [language]);
+
+  // Update suggestions in the active language as the patient types
   useEffect(() => {
     const words = text.trim().split(' ');
-    const currentWord = words[words.length - 1]?.toUpperCase() || '';
+    const currentWord = words[words.length - 1] || '';
 
     if (currentWord.length >= 1) {
-      const matched = COMMON_WORDS_DICTIONARY.filter(w => w.startsWith(currentWord)).slice(0, 4);
+      const normalized = language === 'en' ? currentWord.toUpperCase() : currentWord;
+      const dictionary = WORD_DICTIONARIES[language];
+      const matched = dictionary.filter((w) => w.startsWith(normalized)).slice(0, 5);
       setSuggestions(matched);
     } else {
       setSuggestions([]);
     }
-  }, [text]);
+  }, [text, language]);
+
+  const speakAndSend = useCallback(async () => {
+    const phrase = text.trim();
+    if (!phrase) return;
+
+    const alreadyInTargetScript =
+      (isDevanagariLayout && hasDevanagari(phrase) && !hasLatin(phrase)) ||
+      (language === 'en' && hasLatin(phrase) && !hasDevanagari(phrase));
+
+    setLastActionToast(format(dict.keyboard.spokenPrefix, { text: phrase }));
+
+    let result;
+    if (alreadyInTargetScript) {
+      result = await speechService.speakLocalized(phrase, {
+        targetLanguage: language
+      });
+      setTranslatedPreview(language !== 'en' ? phrase : null);
+      setTranslationMeta(result.error ? `${result.engine}: ${result.error}` : result.engine);
+    } else {
+      setIsTranslating(true);
+      result = await speechService.speakMultilingual(phrase, {
+        sourceLanguage: 'auto',
+        targetLanguage: language,
+        onTranslated: (translated) => {
+          setTranslatedPreview(translated);
+        }
+      });
+      setIsTranslating(false);
+
+      if (result.translationFailed) {
+        setTranslatedPreview(null);
+        setTranslationMeta(
+          format(dict.keyboard.translationFailedNote, {
+            reason: result.error || 'Error'
+          })
+        );
+      } else if (result.translatedText && result.translatedText !== phrase) {
+        setTranslatedPreview(result.translatedText);
+        setLastActionToast(format(dict.keyboard.spokenPrefix, { text: result.translatedText }));
+        setTranslationMeta(
+          result.error
+            ? `${result.engine} (${result.error})`
+            : `${result.engine} • ${result.translationSource}`
+        );
+      } else {
+        setTranslatedPreview(result.translatedText);
+        setTranslationMeta(result.error ? `${result.engine}: ${result.error}` : result.engine);
+      }
+    }
+
+    await apiService.createRequest({
+      category: 'keyboard',
+      label: dict.keyboard.eyeTypedLabel,
+      speechText: phrase,
+      translatedText: result.translatedText !== phrase ? result.translatedText : '',
+      language: result.language,
+      urgency: 'normal',
+      triggerMethod: 'triple_blink'
+    });
+
+    setTimeout(() => setLastActionToast(null), 4500);
+  }, [text, language, isDevanagariLayout, dict, format]);
+
+  const handleKeyAction = useCallback(
+    (item: KeyboardItem) => {
+      speechService.playSelectionTone();
+
+      if (item.kind === 'space') {
+        setText((prev) => prev + ' ');
+      } else if (item.kind === 'del') {
+        setText((prev) => [...prev].slice(0, -1).join(''));
+      } else if (item.kind === 'clear') {
+        setText('');
+        setTranslatedPreview(null);
+        setTranslationMeta(null);
+        speechService.playTone(300, 0.1, 'sawtooth');
+      } else if (item.kind === 'speak') {
+        if (text.trim()) {
+          speakAndSend();
+        } else {
+          speechService.speakLocalized(dict.keyboard.typeFirstPrompt, { targetLanguage: language });
+        }
+      } else {
+        setText((prev) => prev + item.value);
+      }
+    },
+    [text, speakAndSend, dict, language]
+  );
 
   // Handle Triple Blink selection
   useEffect(() => {
     if (!triggerSelect) return;
 
-    const selectedKey = allSelectables[focusedIndex];
-    if (selectedKey) {
-      handleKeyAction(selectedKey);
+    const selectedItem = activeLayout[focusedIndex];
+    if (selectedItem) {
+      handleKeyAction(selectedItem);
     }
 
     onSelectHandled();
-  }, [triggerSelect]);
+  }, [triggerSelect, focusedIndex, activeLayout, handleKeyAction, onSelectHandled]);
 
-  const handleKeyAction = (key: string) => {
-    speechService.playSelectionTone();
-
-    if (key === '␣ SPACE') {
-      setText(prev => prev + ' ');
-    } else if (key === '⌫ DEL') {
-      setText(prev => prev.slice(0, -1));
-    } else if (key === '🗑️ CLEAR') {
-      setText('');
-      speechService.playTone(300, 0.1, 'sawtooth');
-    } else if (key === '🗣️ SPEAK') {
-      if (text.trim()) {
-        speakAndSend();
-      } else {
-        speechService.speak('Please type something first.');
-      }
-    } else {
-      // Normal character
-      setText(prev => prev + key);
-    }
-  };
-
-  const speakAndSend = async () => {
+  const previewTranslationOnly = async () => {
     const phrase = text.trim();
     if (!phrase) return;
-
-    speechService.speak(phrase);
-    setLastActionToast(`Spoken: "${phrase}"`);
-
-    await apiService.createRequest({
-      category: 'keyboard',
-      label: 'Eye-Typed Message',
-      speechText: phrase,
-      urgency: 'normal',
-      triggerMethod: 'triple_blink'
+    setIsTranslating(true);
+    const res = await apiService.translateText({
+      text: phrase,
+      sourceLanguage: 'auto',
+      targetLanguage: language
     });
-
-    setTimeout(() => setLastActionToast(null), 4000);
+    setIsTranslating(false);
+    if (res.ok) {
+      setTranslatedPreview(res.data.translatedText);
+      setTranslationMeta(res.data.cached ? 'Sarvam Translate (cached)' : 'Sarvam Translate');
+    } else {
+      setTranslatedPreview(null);
+      setTranslationMeta(format(dict.keyboard.translationFailedNote, { reason: res.error }));
+    }
   };
 
   const insertSuggestion = (word: string) => {
     speechService.playSelectionTone();
     const words = text.trim().split(' ');
-    words.pop(); // remove prefix
+    words.pop();
     words.push(word);
     setText(words.join(' ') + ' ');
   };
 
-  const insertPhrase = (phrase: string) => {
+  const insertPhrase = async (phraseIdx: number) => {
     speechService.playSelectionTone();
-    setText(phrase);
-    speechService.speak(phrase);
+    const localizedPhrase = dict.keyboard.quickPhrases[phraseIdx];
+    const englishPhrase = TRANSLATIONS.en.keyboard.quickPhrases[phraseIdx];
+    setText(localizedPhrase);
+    setTranslatedPreview(language !== 'en' ? localizedPhrase : null);
+    setLastActionToast(format(dict.keyboard.spokenPrefix, { text: localizedPhrase }));
+
+    const result = await speechService.speakLocalized(localizedPhrase, {
+      targetLanguage: language
+    });
+
+    setTranslationMeta(result.error ? `${result.engine}: ${result.error}` : result.engine);
+
+    await apiService.createRequest({
+      category: 'keyboard',
+      label: dict.keyboard.eyeTypedLabel,
+      speechText: englishPhrase,
+      translatedText: language !== 'en' ? localizedPhrase : '',
+      language,
+      urgency: 'normal',
+      triggerMethod: 'triple_blink'
+    });
+
+    setTimeout(() => setLastActionToast(null), 4500);
+  };
+
+  const getKeyDisplayLabel = (item: KeyboardItem): string => {
+    if (item.kind === 'char') return item.display || item.value;
+    if (item.kind === 'space') return dict.keyboard.utilityKeys.SPACE;
+    if (item.kind === 'del') return dict.keyboard.utilityKeys.DEL;
+    if (item.kind === 'clear') return dict.keyboard.utilityKeys.CLEAR;
+    return dict.keyboard.utilityKeys.SPEAK;
   };
 
   return (
     <div className="w-full flex flex-col h-full gap-4">
       {/* Typed Output Display Screen */}
       <div className="p-4 md:p-5 rounded-2xl bg-slate-900/90 border-2 border-cyan-500/40 shadow-xl flex flex-col gap-2">
-        <div className="flex items-center justify-between text-xs md:text-sm font-semibold text-slate-400">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs md:text-sm font-semibold text-slate-400">
           <span className="flex items-center gap-1.5 text-cyan-400">
-            <Volume2 size={16} /> Eye-Typed Message Display
+            <Volume2 size={16} /> {dict.keyboard.displayTitle} ({activeLangMeta?.nativeLabel})
           </span>
-          <span>{text.length} characters</span>
+          <div className="flex items-center gap-3">
+            {language !== 'en' && text.trim().length > 0 && hasLatin(text) && (
+              <button
+                onClick={previewTranslationOnly}
+                disabled={isTranslating}
+                className="px-2.5 py-1 rounded-lg bg-purple-950/60 hover:bg-purple-900/70 border border-purple-500/40 text-purple-300 text-xs font-semibold flex items-center gap-1 cursor-pointer transition-all"
+              >
+                <Languages size={13} />
+                {isTranslating
+                  ? dict.keyboard.translating
+                  : format(dict.keyboard.translateBtn, {
+                      lang: activeLangMeta?.nativeLabel || language
+                    })}
+              </button>
+            )}
+            <span>{format(dict.keyboard.charactersCount, { count: [...text].length })}</span>
+          </div>
         </div>
 
         <div className="min-h-[60px] md:min-h-[72px] flex items-center px-4 py-2 rounded-xl bg-slate-950/80 border border-slate-800 text-2xl md:text-3xl font-mono text-cyan-200 tracking-wide break-words">
           {text || (
-            <span className="text-slate-600 font-sans text-xl md:text-2xl font-normal">
-              Look Left / Right to navigate keys • Triple-Blink to type...
+            <span className="text-slate-600 font-sans text-lg md:text-2xl font-normal">
+              {dict.keyboard.placeholder}
             </span>
           )}
         </div>
 
+        {/* Translation / Speech Output Preview */}
+        {(translatedPreview || translationMeta) && (
+          <div className="px-3.5 py-2 rounded-xl bg-purple-950/30 border border-purple-500/30 flex flex-wrap items-center justify-between gap-2 text-xs md:text-sm">
+            <div className="flex items-center gap-2 text-purple-200">
+              <Languages size={15} className="text-purple-400 shrink-0" />
+              <span className="font-semibold text-purple-300">
+                {format(dict.keyboard.translatedLabel, {
+                  lang: activeLangMeta?.label || language
+                })}
+              </span>
+              <span className="font-medium text-white">{translatedPreview || '—'}</span>
+            </div>
+            {translationMeta && (
+              <span className="text-[11px] font-mono text-slate-400">{translationMeta}</span>
+            )}
+          </div>
+        )}
+
         {/* Live Word Predictions */}
         {suggestions.length > 0 && (
           <div className="flex items-center gap-2 pt-1 overflow-x-auto">
-            <span className="text-xs text-slate-400 font-medium">Suggestions:</span>
+            <span className="text-xs text-slate-400 font-medium">
+              {dict.keyboard.suggestionsLabel}
+            </span>
             {suggestions.map((sug, i) => (
               <button
                 key={i}
@@ -177,54 +412,73 @@ export const KeyboardAssistant: React.FC<KeyboardAssistantProps> = ({
         </div>
       )}
 
-      {/* Virtual Eye Keyboard Grid */}
-      <div className="grid grid-cols-6 gap-2 sm:gap-2.5 md:gap-3 flex-1 items-stretch">
-        {KEYBOARD_KEYS.map((key, idx) => {
+      {/* Virtual Eye Keyboard Grid (adapts layout to active global language) */}
+      <div
+        className={`grid gap-2 sm:gap-2.5 flex-1 items-stretch ${
+          isDevanagariLayout
+            ? 'grid-cols-5 sm:grid-cols-6 md:grid-cols-10'
+            : 'grid-cols-6'
+        }`}
+      >
+        {activeLayout.map((item, idx) => {
           const isFocused = focusedIndex === idx;
-          const isSpeak = key.includes('SPEAK');
-          const isDel = key.includes('DEL');
-          const isClear = key.includes('CLEAR');
-          const isSpace = key.includes('SPACE');
+          const label = getKeyDisplayLabel(item);
+          const isUtility = item.kind !== 'char';
 
           let keyColorClass = 'bg-slate-900/70 border-slate-700/60 text-white';
-          if (isSpeak) keyColorClass = 'bg-emerald-950/50 border-emerald-500/50 text-emerald-300 font-bold';
-          else if (isDel) keyColorClass = 'bg-amber-950/40 border-amber-500/50 text-amber-300';
-          else if (isClear) keyColorClass = 'bg-rose-950/40 border-rose-500/50 text-rose-300';
-          else if (isSpace) keyColorClass = 'bg-blue-950/40 border-blue-500/50 text-blue-300';
+          if (item.kind === 'speak')
+            keyColorClass = 'bg-emerald-950/50 border-emerald-500/50 text-emerald-300 font-bold';
+          else if (item.kind === 'del')
+            keyColorClass = 'bg-amber-950/40 border-amber-500/50 text-amber-300';
+          else if (item.kind === 'clear')
+            keyColorClass = 'bg-rose-950/40 border-rose-500/50 text-rose-300';
+          else if (item.kind === 'space')
+            keyColorClass = 'bg-blue-950/40 border-blue-500/50 text-blue-300';
+          else if (item.group === 'vowel')
+            keyColorClass = 'bg-sky-950/40 border-sky-500/40 text-sky-200';
+          else if (item.group === 'matra')
+            keyColorClass = 'bg-violet-950/40 border-violet-500/40 text-violet-200';
+
+          const sizeClass = isDevanagariLayout
+            ? isUtility
+              ? 'p-2 md:p-2.5 text-xs md:text-sm'
+              : 'p-2 md:p-2.5 text-lg md:text-xl'
+            : 'p-3 md:p-4 text-base md:text-xl';
 
           return (
             <div
-              key={key}
-              onClick={() => handleKeyAction(key)}
+              key={`${language}-${item.kind === 'char' ? item.value : item.kind}`}
+              onClick={() => handleKeyAction(item)}
               className={`
-                relative p-3 md:p-4 rounded-xl flex items-center justify-center text-center cursor-pointer select-none
-                border-2 transition-all duration-200 text-lg md:text-2xl font-bold font-mono
+                relative rounded-xl flex items-center justify-center text-center cursor-pointer select-none
+                border-2 transition-all duration-200 font-bold font-mono
+                ${sizeClass}
                 ${keyColorClass}
                 ${isFocused ? 'eye-focus-active !border-cyan-300 !scale-105' : 'hover:border-slate-500'}
               `}
             >
               {isFocused && (
                 <div className="absolute -top-2.5 px-2 py-0.2 rounded-full bg-cyan-400 text-slate-950 font-black text-[10px] tracking-wider shadow">
-                  KEY
+                  {dict.keyboard.keyBadge}
                 </div>
               )}
-              {key}
+              {label}
             </div>
           );
         })}
       </div>
 
-      {/* Quick Phrase Shortcuts (Caregiver / Patient presets) */}
+      {/* Quick Phrase Shortcuts */}
       <div className="p-3 rounded-xl bg-slate-900/50 border border-slate-800">
         <div className="text-xs text-slate-400 mb-2 font-medium flex items-center gap-1.5">
           <Sparkles size={14} className="text-amber-400" />
-          <span>Quick Patient Phrases (Click or select to speak immediately):</span>
+          <span>{dict.keyboard.quickPhrasesTitle}</span>
         </div>
         <div className="flex flex-wrap gap-2">
-          {QUICK_PHRASES.map((phrase, idx) => (
+          {dict.keyboard.quickPhrases.map((phrase, idx) => (
             <button
               key={idx}
-              onClick={() => insertPhrase(phrase)}
+              onClick={() => insertPhrase(idx)}
               className="px-3 py-1.5 rounded-lg bg-slate-800/80 hover:bg-cyan-900/40 border border-slate-700 hover:border-cyan-500/40 text-slate-300 text-xs md:text-sm font-medium transition-all cursor-pointer"
             >
               "{phrase}"
