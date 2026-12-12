@@ -229,6 +229,10 @@ void setup() {
   pBlinkService->start();
 
   BLEAdvertising* pAdvertising = pBleServer->getAdvertising();
+  pAdvertising->addServiceUUID(SERVICE_UUID);
+  pAdvertising->setScanResponse(true);
+  pAdvertising->setMinPreferred(0x06);
+  pAdvertising->setMinPreferred(0x12);
   pAdvertising->start();
   Serial.println(">> BLE Advertising started. Waiting for connection...");
 }
@@ -258,10 +262,10 @@ void loop() {
   // 1. HORIZONTAL EYE MOVEMENTS (Left vs. Right)
   // ----------------------------------------------------
   if ((nowMs - lastEyeMovement) > EYE_DEBOUNCE_MS) {
-    if (horizontalFiltered > HORIZONTAL_THRESHOLD) {
+    if (horizontalFiltered < -HORIZONTAL_THRESHOLD) {
       sendEyeEvent("LOOK_LEFT", 'L');
       lastEyeMovement = nowMs;
-    } else if (horizontalFiltered < -HORIZONTAL_THRESHOLD) {
+    } else if (horizontalFiltered > HORIZONTAL_THRESHOLD) {
       sendEyeEvent("LOOK_RIGHT", 'R');
       lastEyeMovement = nowMs;
     }

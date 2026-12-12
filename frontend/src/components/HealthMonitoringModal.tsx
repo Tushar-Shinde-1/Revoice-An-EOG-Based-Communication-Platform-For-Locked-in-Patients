@@ -14,28 +14,38 @@ import { apiService } from '../services/apiService';
 import type { PatientRequestData, HealthTelemetryData } from '../services/apiService';
 import { socketService } from '../services/socketService';
 import { eyeInputManager } from '../services/eyeInputManager';
+import { TRANSLATIONS } from '../i18n/translations';
+import type { Language } from '../i18n/translations';
 
 interface HealthMonitoringModalProps {
+  lang: Language;
   isOpen: boolean;
   onClose: () => void;
   saccadeStats: { left: number; right: number; blinks: number };
 }
 
 export const HealthMonitoringModal: React.FC<HealthMonitoringModalProps> = ({
+  lang,
   isOpen,
   onClose,
   saccadeStats
 }) => {
+  const t = TRANSLATIONS[lang].health;
   const [requests, setRequests] = useState<PatientRequestData[]>([]);
   const [loading, setLoading] = useState<boolean>(false);
+  const [liveBattery, setLiveBattery] = useState<number | null>(eyeInputManager.getBatteryPercentage());
   const [healthData, setHealthData] = useState<HealthTelemetryData>({
     blinkRatePerMinute: 15,
     saccadeCount: { left: saccadeStats.left, right: saccadeStats.right },
-    batteryPercentage: 94,
+    batteryPercentage: 0,
     signalQuality: 'good',
     connectionType: 'simulator',
     deviceState: 'active'
   });
+
+  useEffect(() => {
+    return eyeInputManager.subscribeBattery(setLiveBattery);
+  }, []);
 
   const deviceStatus = eyeInputManager.getStatus();
 
@@ -134,8 +144,8 @@ export const HealthMonitoringModal: React.FC<HealthMonitoringModalProps> = ({
               <Activity size={22} />
             </div>
             <div className="min-w-0">
-              <h3 className="text-xl font-bold text-ink truncate">Caregiver Health & Request Monitoring</h3>
-              <p className="text-xs text-secondary truncate">Real-time patient vitals, hardware diagnostics & communication log</p>
+              <h3 className="text-xl font-bold text-ink truncate">{t.title}</h3>
+              <p className="text-xs text-secondary truncate">{t.subtitle}</p>
             </div>
           </div>
 
@@ -157,47 +167,63 @@ export const HealthMonitoringModal: React.FC<HealthMonitoringModalProps> = ({
             {/* Patient State */}
             <div className="p-4 rounded-2xl bg-inset border border-hairline flex flex-col gap-1 min-w-0">
               <span className="text-xs text-secondary flex items-center gap-1.5">
-                <Heart size={14} className="text-red-600 shrink-0" /> Patient Status
+                <Heart size={14} className="text-red-600 shrink-0" /> {t.patientStatus}
               </span>
               <span className="text-xl font-bold text-emerald-700 flex items-center gap-2">
                 <span className="w-2.5 h-2.5 rounded-full bg-emerald-600 shrink-0"></span>
-                Active / Awake
+                {t.activeAwake}
               </span>
-              <span className="text-[11px] text-muted">Communicating via Eyes</span>
+              <span className="text-[11px] text-muted">{t.communicating}</span>
             </div>
 
             {/* Saccade & Eye Movements */}
             <div className="p-4 rounded-2xl bg-inset border border-hairline flex flex-col gap-1 min-w-0">
               <span className="text-xs text-secondary flex items-center gap-1.5">
-                <Activity size={14} className="text-teal-700 shrink-0" /> Eye Activity
+                <Activity size={14} className="text-teal-700 shrink-0" /> {t.eyeActivity}
               </span>
               <span className="text-xl font-bold text-ink font-mono">
                 L: {saccadeStats.left} | R: {saccadeStats.right}
               </span>
-              <span className="text-[11px] text-muted">Blinks: {saccadeStats.blinks} detected</span>
+              <span className="text-[11px] text-muted">{t.blinksDetected} {saccadeStats.blinks}</span>
             </div>
 
             {/* Board Battery */}
-            <div className="p-4 rounded-2xl bg-inset border border-hairline flex flex-col gap-1 min-w-0">
+            <div className={`p-4 rounded-2xl border flex flex-col gap-1 min-w-0 ${
+              liveBattery !== null && liveBattery < 30
+                ? 'bg-red-50 border-red-300'
+                : 'bg-inset border-hairline'
+            }`}>
               <span className="text-xs text-secondary flex items-center gap-1.5">
-                <Battery size={14} className="text-emerald-700 shrink-0" /> NPG Lite Battery
+                <Battery size={14} className={liveBattery !== null && liveBattery < 30 ? 'text-red-600 shrink-0' : 'text-emerald-700 shrink-0'} /> {t.battery}
               </span>
-              <span className="text-xl font-bold text-ink font-mono">
-                {healthData.batteryPercentage ?? 94}%
+              <span className={`text-xl font-bold font-mono ${liveBattery !== null && liveBattery < 30 ? 'text-red-700' : 'text-ink'}`}>
+                {liveBattery !== null ? `${liveBattery}%` : (deviceStatus.isConnected ? `${healthData.batteryPercentage}%` : '--')}
               </span>
-              <span className="text-[11px] text-emerald-700 font-medium">Normal (LiPo 1S ~4.0V)</span>
+              <span className={`text-[11px] font-medium ${
+                liveBattery !== null && liveBattery < 30
+                  ? 'text-red-700 font-bold'
+                  : liveBattery !== null
+                    ? 'text-emerald-700'
+                    : 'text-muted'
+              }`}>
+                {liveBattery !== null && liveBattery < 30
+                  ? t.batteryLow
+                  : liveBattery !== null
+                    ? t.batteryNormal
+                    : t.batteryDisconnected}
+              </span>
             </div>
 
             {/* Hardware Link */}
             <div className="p-4 rounded-2xl bg-inset border border-hairline flex flex-col gap-1 min-w-0">
               <span className="text-xs text-secondary flex items-center gap-1.5">
-                <Wifi size={14} className="text-blue-700 shrink-0" /> Hardware Signal
+                <Wifi size={14} className="text-blue-700 shrink-0" /> {t.hardwareSignal}
               </span>
               <span className="text-lg font-bold text-blue-700 capitalize truncate">
                 {deviceStatus.deviceName}
               </span>
               <span className="text-[11px] text-muted capitalize">
-                Mode: {deviceStatus.connectionType}
+                {t.modeLabel} {deviceStatus.connectionType}
               </span>
             </div>
           </div>
@@ -207,20 +233,20 @@ export const HealthMonitoringModal: React.FC<HealthMonitoringModalProps> = ({
             <div className="flex items-center justify-between">
               <h4 className="text-base font-bold text-ink flex items-center gap-2">
                 <Clock size={16} className="text-teal-700" />
-                Live Patient Requests Feed
+                {t.liveFeed}
               </h4>
               <button
                 onClick={fetchRecentRequests}
                 className="text-xs text-teal-700 hover:text-teal-800 font-semibold flex items-center gap-1 cursor-pointer"
               >
-                <RefreshCw size={12} className={loading ? 'animate-spin' : ''} /> Refresh
+                <RefreshCw size={12} className={loading ? 'animate-spin' : ''} /> {t.refresh}
               </button>
             </div>
 
             <div className="space-y-2.5 max-h-80 overflow-y-auto pr-1">
               {requests.length === 0 ? (
                 <div className="text-center py-8 text-muted text-sm">
-                  No communication requests logged yet today.
+                  {t.noRequests}
                 </div>
               ) : (
                 requests.map((req, idx) => {
@@ -255,7 +281,7 @@ export const HealthMonitoringModal: React.FC<HealthMonitoringModalProps> = ({
                             <span className="font-bold text-ink text-sm md:text-base">{req.label || 'Patient Request'}</span>
                             {isEmergency && (
                               <span className="px-2 py-0.5 rounded-full bg-red-600 text-white text-[10px] font-bold uppercase">
-                                Urgent
+                                {t.urgent}
                               </span>
                             )}
                           </div>
@@ -270,14 +296,14 @@ export const HealthMonitoringModal: React.FC<HealthMonitoringModalProps> = ({
                       <div className="shrink-0">
                         {isAttended ? (
                           <div className="flex items-center gap-1.5 text-xs text-emerald-700 font-semibold whitespace-nowrap">
-                            <CheckCircle2 size={16} /> Attended
+                            <CheckCircle2 size={16} /> {t.attended}
                           </div>
                         ) : (
                           <button
                             onClick={() => handleMarkAttended(req._id)}
                             className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1 cursor-pointer transition-all shadow-xs whitespace-nowrap"
                           >
-                            <UserCheck size={14} /> Mark Attended
+                            <UserCheck size={14} /> {t.markAttended}
                           </button>
                         )}
                       </div>
@@ -291,8 +317,8 @@ export const HealthMonitoringModal: React.FC<HealthMonitoringModalProps> = ({
 
         {/* Footer */}
         <div className="px-6 py-3 border-t border-hairline bg-inset flex items-center justify-between text-xs text-muted shrink-0">
-          <span>Locked-In Syndrome Caregiver Monitoring Console</span>
-          <span>Port 5000 API • WebSocket Live</span>
+          <span>{t.footerLeft}</span>
+          <span>{t.footerRight}</span>
         </div>
       </div>
     </div>

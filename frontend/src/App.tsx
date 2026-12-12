@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   MessageSquare,
   Keyboard,
@@ -19,11 +19,13 @@ import { KeyboardAssistant } from './components/KeyboardAssistant';
 import { GamesSection } from './components/GamesSection';
 import { HealthMonitoringModal } from './components/HealthMonitoringModal';
 import { SettingsModal } from './components/SettingsModal';
+import { TRANSLATIONS } from './i18n/translations';
+import type { Language } from './i18n/translations';
 
-const SECTIONS = [
-  { id: 'daily', label: '1. Daily Communication', icon: <MessageSquare size={20} /> },
-  { id: 'keyboard', label: '2. Keyboard Assistant', icon: <Keyboard size={20} /> },
-  { id: 'games', label: '3. Accessible Games', icon: <Gamepad2 size={20} /> }
+const SECTION_META = [
+  { id: 'daily', icon: <MessageSquare size={20} /> },
+  { id: 'keyboard', icon: <Keyboard size={20} /> },
+  { id: 'games', icon: <Gamepad2 size={20} /> }
 ];
 
 export const App: React.FC = () => {
@@ -40,16 +42,96 @@ export const App: React.FC = () => {
   const [saccadeStats, setSaccadeStats] = useState({ left: 0, right: 0, blinks: 0 });
   const [use1dCnn, setUse1dCnn] = useState<boolean>(eyeInputManager.getStatus().use1dCnn);
   const [lastClassificationTag, setLastClassificationTag] = useState<string | null>(null);
+  const [batteryPct, setBatteryPct] = useState<number | null>(eyeInputManager.getBatteryPercentage());
+  const lowBatteryWarnedRef = useRef<boolean>(false);
 
-  // Caregiver Modals
+  // Caregiver Modals & Language
   const [isHealthOpen, setIsHealthOpen] = useState<boolean>(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
   const [unreadRequests, setUnreadRequests] = useState<number>(0);
+  const [lang, setLang] = useState<Language>(() => {
+    if (typeof window !== 'undefined' && localStorage.getItem('revoice_lang') === 'mr') return 'mr';
+    return 'en';
+  });
+
+  const t = TRANSLATIONS[lang];
+  const langRef = useRef<Language>(lang);
+  useEffect(() => {
+    langRef.current = lang;
+    speechService.setLanguage(lang);
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('revoice_lang', lang);
+    }
+  }, [lang]);
+
+  const toggleLanguage = () => {
+    setLang(prev => (prev === 'en' ? 'mr' : 'en'));
+  };
 
   // Keep item count in sync
   const handleActiveItemCount = useCallback((count: number) => {
     setActiveItemCount(count);
   }, []);
+
+  // ─── Sustained Gaze Navigation ───────────────────────────────────────────
+  // Mirror activeItemCount into a ref so interval callbacks always see the
+  // latest value without needing to be recreated.
+  const activeItemCountRef = useRef(activeItemCount);
+  useEffect(() => { activeItemCountRef.current = activeItemCount; }, [activeItemCount]);
+
+  // Delay between each option while scanning in one direction (1.5s per step)
+  const AUTO_ADVANCE_MS = 1500;
+  // How long to hold position after stopping a scan with an opposite-direction look (ms)
+  const STOP_HOLD_MS = 1200;
+
+  const autoAdvanceRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const gazeDirectionRef = useRef<'left' | 'right' | null>(null);
+  const stopHoldUntilRef = useRef<number>(0);
+
+  /** Move exactly one step in the given direction (audio + state). */
+  const advanceStep = useCallback((dir: 'left' | 'right') => {
+    if (dir === 'left') {
+      speechService.playNavigationTone('left');
+      setSaccadeStats(prev => ({ ...prev, left: prev.left + 1 }));
+      setFocusedIndex(prev => (prev > 0 ? prev - 1 : activeItemCountRef.current - 1));
+    } else {
+      speechService.playNavigationTone('right');
+      setSaccadeStats(prev => ({ ...prev, right: prev.right + 1 }));
+      setFocusedIndex(prev => (prev < activeItemCountRef.current - 1 ? prev + 1 : 0));
+    }
+  }, []);
+
+  /** Stop any running auto-advance interval. */
+  const stopAutoAdvance = useCallback(() => {
+    if (autoAdvanceRef.current) {
+      clearInterval(autoAdvanceRef.current);
+      autoAdvanceRef.current = null;
+    }
+    gazeDirectionRef.current = null;
+  }, []);
+
+  /**
+   * Starts continuous scanning in `dir` at `AUTO_ADVANCE_MS` (1.5s) per option
+   * until the user looks in the opposite direction or triggers a blink action.
+   */
+  const startAutoAdvance = useCallback((dir: 'left' | 'right') => {
+    if (gazeDirectionRef.current !== dir) {
+      if (autoAdvanceRef.current) {
+        clearInterval(autoAdvanceRef.current);
+        autoAdvanceRef.current = null;
+      }
+      gazeDirectionRef.current = dir;
+    }
+
+    if (!autoAdvanceRef.current) {
+      autoAdvanceRef.current = setInterval(() => {
+        if (gazeDirectionRef.current) {
+          advanceStep(gazeDirectionRef.current);
+        }
+      }, AUTO_ADVANCE_MS);
+    }
+  }, [advanceStep]);
+  // ─────────────────────────────────────────────────────────────────────────
 
   // Central Eye Gesture Handler
   const handleEyeGesture = useCallback((event: EyeGestureEvent) => {
@@ -67,36 +149,81 @@ export const App: React.FC = () => {
     socketService.emitEyeGesture(gesture, event.source);
 
     if (gesture === 'LOOK_LEFT') {
-      speechService.playNavigationTone('left');
-      setSaccadeStats(prev => ({ ...prev, left: prev.left + 1 }));
-      setFocusedIndex(prev => (prev > 0 ? prev - 1 : activeItemCount - 1));
+      // If currently scanning RIGHT, looking LEFT acts as a BRAKE: stop & hold here
+      if (gazeDirectionRef.current === 'right') {
+        stopAutoAdvance();
+        stopHoldUntilRef.current = Date.now() + STOP_HOLD_MS;
+        return;
+      }
+      // Still inside post-stop hold window — keep waiting on the selected option
+      if (Date.now() < stopHoldUntilRef.current) {
+        return;
+      }
+      // Already scanning left — let the 1.5s timer pace the movement
+      if (gazeDirectionRef.current === 'left') {
+        return;
+      }
+      // Immediate first step + start continuous 1.5s scan left
+      advanceStep('left');
+      startAutoAdvance('left');
+
     } else if (gesture === 'LOOK_RIGHT') {
-      speechService.playNavigationTone('right');
-      setSaccadeStats(prev => ({ ...prev, right: prev.right + 1 }));
-      setFocusedIndex(prev => (prev < activeItemCount - 1 ? prev + 1 : 0));
-    } else if (gesture === 'DOUBLE_BLINK') {
-      // DOUBLE BLINK: Section Traveling (1 -> 2 -> 3 -> 1)
+      // If currently scanning LEFT, looking RIGHT acts as a BRAKE: stop & hold here
+      if (gazeDirectionRef.current === 'left') {
+        stopAutoAdvance();
+        stopHoldUntilRef.current = Date.now() + STOP_HOLD_MS;
+        return;
+      }
+      // Still inside post-stop hold window — keep waiting on the selected option
+      if (Date.now() < stopHoldUntilRef.current) {
+        return;
+      }
+      // Already scanning right — let the 1.5s timer pace the movement
+      if (gazeDirectionRef.current === 'right') {
+        return;
+      }
+      advanceStep('right');
+      startAutoAdvance('right');
+
+    } else if (gesture === 'TRIPLE_BLINK') {
+      // TRIPLE BLINK: Section Traveling (1 -> 2 -> 3 -> 1)
+      stopAutoAdvance();                                   // freeze position first
+      stopHoldUntilRef.current = 0;
       speechService.playSectionTone();
-      setSaccadeStats(prev => ({ ...prev, blinks: prev.blinks + 2 }));
+      setSaccadeStats(prev => ({ ...prev, blinks: prev.blinks + 3 }));
       setIsSubMenu(false);
       setFocusedIndex(0);
       setCurrentSectionIndex(prev => {
-        const next = (prev + 1) % SECTIONS.length;
-        speechService.speak(`Switched to ${SECTIONS[next].label}`);
+        const next = (prev + 1) % SECTION_META.length;
+        const curT = TRANSLATIONS[langRef.current].app;
+        speechService.speak(`${curT.switchedTo} ${curT.tabs[next]}`);
         return next;
       });
-    } else if (gesture === 'TRIPLE_BLINK') {
-      // TRIPLE BLINK: Enter Section or Select Option
+
+    } else if (gesture === 'DOUBLE_BLINK') {
+      // DOUBLE BLINK: Select / Speak current item
+      stopAutoAdvance();                                   // freeze position first
+      stopHoldUntilRef.current = 0;
       speechService.playSelectionTone();
-      setSaccadeStats(prev => ({ ...prev, blinks: prev.blinks + 3 }));
+      setSaccadeStats(prev => ({ ...prev, blinks: prev.blinks + 2 }));
       setTriggerSelect(true);
     }
-  }, [activeItemCount]);
+  }, [advanceStep, startAutoAdvance, stopAutoAdvance]);
 
   // Subscribe to eye input manager + sync caretaker 1D CNN toggle from backend settings
   useEffect(() => {
     const unsubscribe = eyeInputManager.subscribe(handleEyeGesture);
     const unsubMode = eyeInputManager.subscribeMode((enabled) => setUse1dCnn(enabled));
+    const unsubBat = eyeInputManager.subscribeBattery((pct) => {
+      setBatteryPct(pct);
+      if (pct !== null && pct < 30 && !lowBatteryWarnedRef.current) {
+        lowBatteryWarnedRef.current = true;
+        speechService.playTone(620, 0.2, 'sawtooth', 0.25);
+        speechService.speak(`${TRANSLATIONS[langRef.current].app.lowBatteryAlert}: ${pct}%`);
+      } else if (pct === null || pct >= 30) {
+        lowBatteryWarnedRef.current = false;
+      }
+    });
     apiService.getSettings().then((s) => {
       if (s?.aiControl) {
         eyeInputManager.setClassificationMode(s.aiControl.use1dCnn, s.aiControl.minConfidence);
@@ -105,8 +232,14 @@ export const App: React.FC = () => {
     return () => {
       unsubscribe();
       unsubMode();
+      unsubBat();
     };
   }, [handleEyeGesture]);
+
+  // Stop auto-advance when the component unmounts (safety cleanup)
+  useEffect(() => {
+    return () => stopAutoAdvance();
+  }, [stopAutoAdvance]);
 
   // Subscribe to unread requests count for caregiver badge
   useEffect(() => {
@@ -122,15 +255,22 @@ export const App: React.FC = () => {
       {/* TOP BAR: BRANDING + CORNER PANELS */}
       <header className="relative z-20 px-4 md:px-8 py-3 border-b border-hairline bg-surface flex items-center justify-between gap-4 shadow-xs">
 
-        {/* Left Corner: Caregiver Settings & Hardware Calibration */}
-        <div className="flex items-center gap-3">
+        {/* Left Corner: Caregiver Settings + Marathi Toggle */}
+        <div className="flex items-center gap-2">
           <button
             onClick={() => setIsSettingsOpen(true)}
             className="px-3.5 py-2 rounded-xl bg-inset hover:bg-subtle border border-hairline text-ink hover:text-teal-800 flex items-center gap-2 text-xs md:text-sm font-semibold transition-all cursor-pointer group"
           >
             <Settings size={17} className="group-hover:rotate-45 transition-transform text-teal-700" />
-            <span className="hidden sm:inline">Caregiver Settings & Calibration</span>
-            <span className="sm:hidden">Settings</span>
+            <span>{t.app.settingsBtn}</span>
+          </button>
+
+          <button
+            onClick={toggleLanguage}
+            title={t.app.langTitle}
+            className="px-3.5 py-2 rounded-xl bg-teal-50 hover:bg-teal-100 border border-teal-300 text-teal-800 flex items-center gap-1.5 text-xs md:text-sm font-bold transition-all cursor-pointer shadow-xs"
+          >
+            <span>{t.app.langToggle}</span>
           </button>
         </div>
 
@@ -141,16 +281,28 @@ export const App: React.FC = () => {
               REVOICE
             </h1>
             <span className="px-2.5 py-0.5 rounded-full bg-teal-50 text-teal-800 text-[10px] font-bold tracking-widest border border-teal-200 uppercase">
-              LIS Eye Assistant
+              {t.app.badge}
             </span>
           </div>
           <p className="text-[11px] text-muted hidden sm:block">
-            Locked-In Syndrome Autonomous Eye-Communication System
+            {t.app.subtitle}
           </p>
         </div>
 
-        {/* Right Corner: Health Monitoring & Live Request Feed */}
-        <div className="flex items-center gap-3">
+        {/* Right Corner: Live Battery + Health Monitoring */}
+        <div className="flex items-center gap-2">
+          {batteryPct !== null && (
+            <span
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold border flex items-center gap-1.5 ${
+                batteryPct < 30
+                  ? 'bg-red-50 border-red-300 text-red-700 animate-pulse'
+                  : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+              }`}
+              title="NPG Board Battery"
+            >
+              🔋 {batteryPct}%
+            </span>
+          )}
           <button
             onClick={() => {
               setIsHealthOpen(true);
@@ -159,8 +311,7 @@ export const App: React.FC = () => {
             className="relative px-3.5 py-2 rounded-xl bg-inset hover:bg-subtle border border-hairline text-ink hover:text-teal-800 flex items-center gap-2 text-xs md:text-sm font-semibold transition-all cursor-pointer"
           >
             <Activity size={17} className="text-emerald-700" />
-            <span className="hidden sm:inline">Health Monitoring & Vitals</span>
-            <span className="sm:hidden">Vitals</span>
+            <span>{t.app.healthBtn}</span>
 
             {/* Unread Alert Badge */}
             {unreadRequests > 0 && (
@@ -172,10 +323,19 @@ export const App: React.FC = () => {
         </div>
       </header>
 
-      {/* SECTION TABS (Section Traveling via Double-Blink) */}
+      {/* LOW BATTERY ALERT BANNER (< 30%) */}
+      {batteryPct !== null && batteryPct < 30 && (
+        <div className="relative z-20 px-4 md:px-8 py-2.5 bg-red-50 border-b border-red-300 text-red-800 flex items-center justify-center gap-3 text-sm md:text-base font-bold animate-pulse">
+          <span>🔋 {t.app.lowBatteryAlert}: {batteryPct}%</span>
+          <span className="text-xs md:text-sm font-semibold text-red-700">— {t.app.lowBatteryHint}</span>
+        </div>
+      )}
+
+      {/* SECTION TABS (Section Traveling via Triple-Blink) */}
       <nav className="relative z-10 px-4 md:px-8 py-3 bg-surface border-b border-hairline flex items-center justify-center gap-3 md:gap-5">
-        {SECTIONS.map((sec, idx) => {
+        {SECTION_META.map((sec, idx) => {
           const isActive = currentSectionIndex === idx;
+          const label = t.app.tabs[idx];
           return (
             <button
               key={sec.id}
@@ -184,7 +344,7 @@ export const App: React.FC = () => {
                 setFocusedIndex(0);
                 setIsSubMenu(false);
                 speechService.playSectionTone();
-                speechService.speak(`Switched to ${sec.label}`);
+                speechService.speak(`${t.app.switchedTo} ${label}`);
               }}
               className={`
                 px-4 md:px-6 py-2.5 rounded-xl flex items-center gap-2.5 text-sm md:text-base font-semibold transition-all duration-200 border cursor-pointer
@@ -194,7 +354,7 @@ export const App: React.FC = () => {
               `}
             >
               <span className={isActive ? 'text-white' : 'text-muted'}>{sec.icon}</span>
-              <span>{sec.label}</span>
+              <span>{label}</span>
               {isActive && (
                 <span className="w-2 h-2 rounded-full bg-white ml-1"></span>
               )}
@@ -207,6 +367,7 @@ export const App: React.FC = () => {
       <main className="flex-1 relative z-10 p-4 md:p-6 lg:p-8 flex flex-col max-w-7xl w-full mx-auto">
         {currentSectionIndex === 0 && (
           <DailyCommunication
+            lang={lang}
             focusedIndex={focusedIndex}
             isSubMenu={isSubMenu}
             onEnterSubMenu={() => {
@@ -225,6 +386,7 @@ export const App: React.FC = () => {
 
         {currentSectionIndex === 1 && (
           <KeyboardAssistant
+            lang={lang}
             focusedIndex={focusedIndex}
             triggerSelect={triggerSelect}
             onSelectHandled={() => setTriggerSelect(false)}
@@ -234,6 +396,7 @@ export const App: React.FC = () => {
 
         {currentSectionIndex === 2 && (
           <GamesSection
+            lang={lang}
             focusedIndex={focusedIndex}
             triggerSelect={triggerSelect}
             onSelectHandled={() => setTriggerSelect(false)}
@@ -249,7 +412,7 @@ export const App: React.FC = () => {
         <div className="flex items-center gap-3 flex-wrap">
           <div className="flex items-center gap-2 text-xs text-secondary">
             <Eye size={16} className="text-teal-700" />
-            <span className="font-semibold text-ink">Eye Signal:</span>
+            <span className="font-semibold text-ink">{t.app.eyeSignal}</span>
           </div>
 
           <div className={`
@@ -260,7 +423,7 @@ export const App: React.FC = () => {
                   gestureFlash === 'TRIPLE_BLINK' ? 'bg-emerald-600 text-white border-emerald-600' :
                     'bg-inset text-secondary border-hairline'}
           `}>
-            {lastGesture || 'READY (WAITING FOR EYE GESTURE)'}
+            {lastGesture || t.app.waiting}
           </div>
 
           <button
@@ -271,18 +434,18 @@ export const App: React.FC = () => {
               }`}
             title="Change in Caregiver Settings"
           >
-            {use1dCnn ? `1D CNN${lastClassificationTag?.startsWith('1D CNN') ? ` · ${lastClassificationTag.replace('1D CNN ', '')}` : ''}` : 'Direct Signal'}
+            {use1dCnn ? `1D CNN${lastClassificationTag?.startsWith('1D CNN') ? ` · ${lastClassificationTag.replace('1D CNN ', '')}` : ''}` : t.app.directSignal}
           </button>
 
           <div className="text-[11px] text-muted hidden lg:block">
-            (Single Blinks: <span className="text-emerald-700 font-medium">Safely Suppressed</span>)
+            ({t.app.singleBlinkSafe})
           </div>
         </div>
 
         {/* Interactive Eye Simulator Buttons (Allows direct testing without hardware) */}
         <div className="flex items-center gap-2 flex-wrap">
           <span className="text-xs text-secondary font-semibold mr-1 hidden sm:inline">
-            Simulator:
+            {t.app.simulator}
           </span>
 
           <button
@@ -290,7 +453,7 @@ export const App: React.FC = () => {
             className="px-2.5 py-1.5 rounded-lg bg-inset hover:bg-subtle text-ink text-xs font-semibold border border-hairline flex items-center gap-1 cursor-pointer transition-all active:scale-95"
             title="Press Left Arrow or 'A'"
           >
-            <ChevronLeft size={14} className="text-teal-700" /> Look Left [←]
+            <ChevronLeft size={14} className="text-teal-700" /> {t.app.lookLeft}
           </button>
 
           <button
@@ -298,35 +461,37 @@ export const App: React.FC = () => {
             className="px-2.5 py-1.5 rounded-lg bg-inset hover:bg-subtle text-ink text-xs font-semibold border border-hairline flex items-center gap-1 cursor-pointer transition-all active:scale-95"
             title="Press Right Arrow or 'D'"
           >
-            Look Right [→] <ChevronRight size={14} className="text-blue-700" />
+            {t.app.lookRight} <ChevronRight size={14} className="text-blue-700" />
           </button>
 
           <button
             onClick={() => eyeInputManager.emitGesture('DOUBLE_BLINK', 'simulator')}
             className="px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-semibold border border-amber-200 flex items-center gap-1 cursor-pointer transition-all active:scale-95"
-            title="Press '2' or 'B' (Double Blink switches sections)"
+            title="Press '2' or 'B' (Double Blink selects/speaks)"
           >
-            Double Blink [2]
+            {t.app.doubleBlink}
           </button>
 
           <button
             onClick={() => eyeInputManager.emitGesture('TRIPLE_BLINK', 'simulator')}
             className="px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-semibold border border-emerald-200 flex items-center gap-1 cursor-pointer transition-all active:scale-95"
-            title="Press '3' or 'T' or Enter (Triple Blink enters/selects)"
+            title="Press '3' or 'T' or Enter (Triple Blink switches sections)"
           >
-            Triple Blink [3]
+            {t.app.tripleBlink}
           </button>
         </div>
       </footer>
 
       {/* CORNER MODALS */}
       <HealthMonitoringModal
+        lang={lang}
         isOpen={isHealthOpen}
         onClose={() => setIsHealthOpen(false)}
         saccadeStats={saccadeStats}
       />
 
       <SettingsModal
+        lang={lang}
         isOpen={isSettingsOpen}
         onClose={() => setIsSettingsOpen(false)}
       />

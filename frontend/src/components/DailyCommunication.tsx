@@ -9,11 +9,15 @@ import {
   HeartHandshake, 
   BellRing, 
   CheckCircle2,
-  Sparkles
+  Sparkles,
+  List,
+  X
 } from 'lucide-react';
 import { speechService } from '../services/speechService';
 import { apiService } from '../services/apiService';
 import type { PatientRequestData, RecommendedNeed } from '../services/apiService';
+import { TRANSLATIONS } from '../i18n/translations';
+import type { Language } from '../i18n/translations';
 
 export interface CategoryItem {
   id: string;
@@ -25,6 +29,7 @@ export interface CategoryItem {
 }
 
 interface DailyCommunicationProps {
+  lang: Language;
   focusedIndex: number;
   isSubMenu: boolean;
   onEnterSubMenu: () => void;
@@ -39,7 +44,7 @@ export const CATEGORIES: CategoryItem[] = [
     id: 'food',
     label: 'Food',
     speech: 'I would like something to eat.',
-    icon: <Utensils size={44} />,
+    icon: <Utensils size={58} />,
     color: '#f97316',
     subItems: [
       { id: 'f_meal', label: 'Main Meal / Rice', speech: 'I want to eat my regular meal.', icon: '🍚' },
@@ -53,7 +58,7 @@ export const CATEGORIES: CategoryItem[] = [
     id: 'water',
     label: 'Water / Drink',
     speech: 'I am thirsty, please give me water.',
-    icon: <Droplets size={44} />,
+    icon: <Droplets size={58} />,
     color: '#06b6d4',
     subItems: [
       { id: 'w_sip', label: 'Sip of Water', speech: 'Please give me a sip of water with a straw.', icon: '💧' },
@@ -67,7 +72,7 @@ export const CATEGORIES: CategoryItem[] = [
     id: 'toilet',
     label: 'Washroom / Toilet',
     speech: 'I need to use the washroom or bedpan urgently.',
-    icon: <Bath size={44} />,
+    icon: <Bath size={58} />,
     color: '#8b5cf6',
     subItems: [
       { id: 't_urgent', label: 'Urgent Toilet', speech: 'I need the washroom right now, urgent.', icon: '🚨' },
@@ -80,7 +85,7 @@ export const CATEGORIES: CategoryItem[] = [
     id: 'clothing',
     label: 'Clothing & Temp',
     speech: 'I need to adjust my clothing or room temperature.',
-    icon: <Shirt size={44} />,
+    icon: <Shirt size={58} />,
     color: '#3b82f6',
     subItems: [
       { id: 'c_cold', label: 'Feeling Cold / Blanket', speech: 'I am feeling cold. Please put a blanket on me.', icon: '🥶' },
@@ -93,7 +98,7 @@ export const CATEGORIES: CategoryItem[] = [
     id: 'comfort',
     label: 'Position & Comfort',
     speech: 'I need to change my posture or bed position.',
-    icon: <Bed size={44} />,
+    icon: <Bed size={58} />,
     color: '#10b981',
     subItems: [
       { id: 'p_turn_l', label: 'Turn to Left', speech: 'Please gently turn my body to the left side.', icon: '⬅️' },
@@ -107,7 +112,7 @@ export const CATEGORIES: CategoryItem[] = [
     id: 'pain',
     label: 'Pain & Medicine',
     speech: 'I am experiencing pain or need medicine.',
-    icon: <AlertCircle size={44} />,
+    icon: <AlertCircle size={58} />,
     color: '#ef4444',
     subItems: [
       { id: 'm_head', label: 'Headache', speech: 'I have a painful headache.', icon: '🤕' },
@@ -121,7 +126,7 @@ export const CATEGORIES: CategoryItem[] = [
     id: 'family',
     label: 'Family & Social',
     speech: 'I want to communicate with my family.',
-    icon: <HeartHandshake size={44} />,
+    icon: <HeartHandshake size={58} />,
     color: '#ec4899',
     subItems: [
       { id: 's_talk', label: 'Please Stay & Talk', speech: 'Please sit with me and talk, I like your company.', icon: '💬' },
@@ -136,7 +141,7 @@ export const CATEGORIES: CategoryItem[] = [
     id: 'sos',
     label: 'EMERGENCY SOS',
     speech: 'EMERGENCY! I need immediate help right now!',
-    icon: <BellRing size={44} className="text-red-700 animate-pulse" />,
+    icon: <BellRing size={58} className="text-red-700 animate-pulse" />,
     color: '#dc2626',
     subItems: [
       { id: 'sos_urgent', label: '🚨 URGENT NURSE', speech: 'EMERGENCY! Caregiver, please come to the bed immediately!', icon: '🚨' },
@@ -146,6 +151,7 @@ export const CATEGORIES: CategoryItem[] = [
 ];
 
 export const DailyCommunication: React.FC<DailyCommunicationProps> = ({
+  lang,
   focusedIndex,
   isSubMenu,
   onEnterSubMenu,
@@ -154,10 +160,14 @@ export const DailyCommunication: React.FC<DailyCommunicationProps> = ({
   onSelectHandled,
   activeItemCount
 }) => {
+  const t = TRANSLATIONS[lang].daily;
+  const getCatText = (id: string) => t.categories[id as keyof typeof t.categories];
+  const getSubText = (id: string) => t.subItems[id as keyof typeof t.subItems];
   const [activeCategoryIndex, setActiveCategoryIndex] = useState<number>(0);
   const [selectedNotification, setSelectedNotification] = useState<string | null>(null);
   const [suggestedNeeds, setSuggestedNeeds] = useState<RecommendedNeed[]>([]);
   const [modelTag, setModelTag] = useState<string>('TimeAwareSASRec');
+  const [showAllActivities, setShowAllActivities] = useState<boolean>(false);
 
   const loadPersonalizedNeeds = async () => {
     const res = await apiService.getPersonalizedNeeds(4);
@@ -174,8 +184,11 @@ export const DailyCommunication: React.FC<DailyCommunicationProps> = ({
   // Compute active list
   const currentItems = isSubMenu
     ? [
-        { id: 'back', label: 'Return / Back', speech: 'Going back to main menu.', icon: '←' },
-        ...(CATEGORIES[activeCategoryIndex]?.subItems || [])
+        { id: 'back', label: t.backLabel, speech: t.backSpeech, icon: '⬅️' },
+        ...(CATEGORIES[activeCategoryIndex]?.subItems || []).map(sub => {
+          const loc = getSubText(sub.id);
+          return loc ? { ...sub, label: loc.label, speech: loc.speech } : sub;
+        })
       ]
     : CATEGORIES;
 
@@ -208,7 +221,8 @@ export const DailyCommunication: React.FC<DailyCommunicationProps> = ({
             setActiveCategoryIndex(catIdx);
             onEnterSubMenu();
             speechService.playSelectionTone();
-            speechService.speak(`${chosenCategory.label} menu opened.`);
+            const catText = getCatText(chosenCategory.id);
+            speechService.speak(`${catText?.label || chosenCategory.label} ${t.menuOpened}`);
           }
         }
       }
@@ -221,7 +235,8 @@ export const DailyCommunication: React.FC<DailyCommunicationProps> = ({
       } else {
         const subItem = CATEGORIES[activeCategoryIndex]?.subItems?.[focusedIndex - 1];
         if (subItem) {
-          triggerAction(CATEGORIES[activeCategoryIndex].id, subItem.label, subItem.speech);
+          const loc = getSubText(subItem.id);
+          triggerAction(CATEGORIES[activeCategoryIndex].id, loc?.label || subItem.label, loc?.speech || subItem.speech);
         }
       }
     }
@@ -231,13 +246,13 @@ export const DailyCommunication: React.FC<DailyCommunicationProps> = ({
 
   const handleEmergencySOS = async () => {
     speechService.playEmergencyAlarm();
-    speechService.speak('EMERGENCY! Immediate assistance required at patient bed!');
-    setSelectedNotification('EMERGENCY SOS BROADCASTED TO CAREGIVER!');
+    speechService.speak(t.sosSpeech);
+    setSelectedNotification(t.sosToast);
 
     const reqData: Partial<PatientRequestData> = {
       category: 'sos',
-      label: 'EMERGENCY SOS',
-      speechText: 'EMERGENCY! Immediate assistance required at patient bed!',
+      label: t.categories.sos.label,
+      speechText: t.sosSpeech,
       urgency: 'emergency',
       triggerMethod: 'triple_blink'
     };
@@ -249,7 +264,7 @@ export const DailyCommunication: React.FC<DailyCommunicationProps> = ({
   const triggerAction = async (category: string, label: string, speechText: string) => {
     speechService.playSelectionTone();
     speechService.speak(speechText);
-    setSelectedNotification(`Request Sent: "${label}"`);
+    setSelectedNotification(`${t.requestSent} "${label}"`);
 
     const reqData: Partial<PatientRequestData> = {
       category: category as any,
@@ -277,13 +292,13 @@ export const DailyCommunication: React.FC<DailyCommunicationProps> = ({
       {/* Header breadcrumb if in submenu */}
       {isSubMenu && (
         <div className="flex items-center gap-3 mb-4 text-teal-700 font-bold text-lg md:text-xl flex-wrap">
-          <span className="text-muted">Daily Activities</span>
+          <span className="text-muted">{t.activitiesBreadcrumb}</span>
           <span>&gt;</span>
           <span className="text-ink flex items-center gap-2">
-            {CATEGORIES[activeCategoryIndex]?.label}
+            {getCatText(CATEGORIES[activeCategoryIndex]?.id)?.label || CATEGORIES[activeCategoryIndex]?.label}
           </span>
           <span className="text-xs ml-auto px-3 py-1 rounded-full bg-surface text-secondary border border-hairline">
-            Look Left / Right to Move • Triple-Blink to Select
+            {t.navHint}
           </span>
         </div>
       )}
@@ -296,11 +311,21 @@ export const DailyCommunication: React.FC<DailyCommunicationProps> = ({
               <div className="flex items-center justify-between mb-2.5 px-1">
                 <span className="text-xs md:text-sm font-bold text-teal-800 flex items-center gap-1.5">
                   <Sparkles size={14} className="text-teal-700" />
-                  Personalized Quick Needs ({modelTag})
+                  {t.quickNeedsTitle} ({modelTag})
                 </span>
-                <span className="text-[11px] text-secondary">
-                  1-Step Eye Select • Reduces eye movements
-                </span>
+                <div className="flex items-center gap-2">
+                  <span className="text-[11px] text-secondary hidden sm:inline">
+                    {t.quickNeedsHint}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowAllActivities(true)}
+                    className="px-2.5 py-1 rounded-lg bg-surface hover:bg-subtle border border-teal-300 text-teal-800 text-xs font-bold flex items-center gap-1 cursor-pointer transition-all shadow-xs"
+                  >
+                    <List size={13} />
+                    <span>{t.viewAllBtn}</span>
+                  </button>
+                </div>
               </div>
               <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                 {suggestedNeeds.map((rec, idx) => {
@@ -317,7 +342,7 @@ export const DailyCommunication: React.FC<DailyCommunicationProps> = ({
                     >
                       {isFocused && (
                         <div className="absolute -top-2.5 right-2 px-2 py-0.5 rounded-full bg-teal-600 text-white font-bold text-[10px] uppercase tracking-wider shadow-xs">
-                          Quick Select
+                          {t.quickSelectBadge}
                         </div>
                       )}
                       <span className="text-2xl md:text-3xl shrink-0">{rec.icon}</span>
@@ -337,6 +362,7 @@ export const DailyCommunication: React.FC<DailyCommunicationProps> = ({
               const effectiveIdx = suggestedNeeds.length + idx;
               const isFocused = focusedIndex === effectiveIdx;
               const isSOS = cat.id === 'sos';
+              const catText = getCatText(cat.id);
 
             return (
               <div
@@ -359,12 +385,12 @@ export const DailyCommunication: React.FC<DailyCommunicationProps> = ({
                 {/* Active Halo Tag */}
                 {isFocused && (
                   <div className="absolute -top-3 px-3 py-0.5 rounded-full bg-teal-600 text-white font-bold text-xs uppercase tracking-wider flex items-center gap-1 shadow-sm">
-                    <Sparkles size={12} /> Focused (Triple-Blink)
+                    <Sparkles size={12} /> {t.focusedTripleBadge}
                   </div>
                 )}
 
                 <div 
-                  className="w-16 h-16 md:w-20 md:h-20 rounded-2xl flex items-center justify-center mb-3 transition-transform duration-300"
+                  className="w-24 h-24 md:w-28 md:h-28 rounded-2xl flex items-center justify-center mb-4 transition-transform duration-300"
                   style={{ 
                     backgroundColor: `${cat.color}16`, 
                     color: cat.color,
@@ -374,17 +400,17 @@ export const DailyCommunication: React.FC<DailyCommunicationProps> = ({
                   {cat.icon}
                 </div>
 
-                <h3 className={`text-xl md:text-2xl font-bold mb-1 ${isSOS ? 'text-red-800' : 'text-ink'}`}>
-                  {cat.label}
+                <h3 className={`text-2xl md:text-3xl font-extrabold mb-1.5 ${isSOS ? 'text-red-800' : 'text-ink'}`}>
+                  {catText?.label || cat.label}
                 </h3>
-                <p className={`text-xs md:text-sm line-clamp-2 ${isSOS ? 'text-red-700' : 'text-secondary'}`}>
-                  {cat.speech}
+                <p className={`text-sm md:text-base font-medium line-clamp-2 ${isSOS ? 'text-red-700' : 'text-secondary'}`}>
+                  {catText?.speech || cat.speech}
                 </p>
 
                 {/* Submenu count badge */}
                 {cat.subItems && (
                   <div className={`mt-2 text-xs px-2.5 py-0.5 rounded-md border ${isSOS ? 'bg-red-100 text-red-800 border-red-200' : 'bg-inset text-muted border-hairline'}`}>
-                    {cat.subItems.length} Options
+                    {cat.subItems.length} {t.optionsCount}
                   </div>
                 )}
               </div>
@@ -416,22 +442,87 @@ export const DailyCommunication: React.FC<DailyCommunicationProps> = ({
               >
                 {isFocused && (
                   <div className="absolute -top-3 px-3 py-0.5 rounded-full bg-teal-600 text-white font-bold text-xs uppercase tracking-wider flex items-center gap-1 shadow-sm">
-                    <Sparkles size={12} /> Focused
+                    <Sparkles size={12} /> {t.focusedBadge}
                   </div>
                 )}
 
-                <div className="text-4xl md:text-5xl mb-2 font-bold text-ink">
+                <div className="text-5xl md:text-6xl mb-3 font-bold text-ink">
                   {item.icon}
                 </div>
-                <h4 className="text-lg md:text-xl font-bold text-ink mb-1">
+                <h4 className="text-2xl md:text-3xl font-extrabold text-ink mb-1.5">
                   {item.label}
                 </h4>
-                <p className="text-xs md:text-sm text-secondary">
+                <p className="text-sm md:text-base font-medium text-secondary">
                   {item.speech}
                 </p>
               </div>
             );
           })}
+        </div>
+      )}
+      {/* All Activities Modal (Inaccessible to eye movement — mouse/touch only) */}
+      {showAllActivities && (
+        <div
+          onClick={() => setShowAllActivities(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-backdrop backdrop-blur-md"
+        >
+          <div
+            onClick={e => e.stopPropagation()}
+            className="w-full max-w-4xl max-h-[88vh] rounded-3xl bg-surface border border-strong shadow-2xl flex flex-col overflow-hidden"
+          >
+            <div className="px-6 py-4 border-b border-hairline bg-inset flex items-center justify-between gap-3 shrink-0">
+              <div>
+                <h3 className="text-xl font-bold text-ink">{t.allActivitiesTitle}</h3>
+                <p className="text-xs text-secondary">{t.allActivitiesSub}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAllActivities(false)}
+                className="px-3 py-1.5 rounded-xl bg-surface hover:bg-subtle border border-hairline text-ink text-xs font-bold flex items-center gap-1 cursor-pointer"
+              >
+                <X size={15} /> {t.closeBtn}
+              </button>
+            </div>
+
+            <div className="p-5 overflow-y-auto space-y-4 flex-1 min-h-0">
+              {CATEGORIES.map(cat => {
+                const catText = getCatText(cat.id);
+                return (
+                  <div key={cat.id} className="p-4 rounded-2xl bg-inset border border-hairline space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <h4 className="text-base md:text-lg font-extrabold text-ink">
+                        {catText?.label || cat.label}
+                      </h4>
+                      <span className="text-xs text-muted">
+                        {cat.subItems?.length || 0} {t.optionsCount}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {(cat.subItems || []).map(sub => {
+                        const subLoc = getSubText(sub.id);
+                        const label = subLoc?.label || sub.label;
+                        const speech = subLoc?.speech || sub.speech;
+                        return (
+                          <button
+                            key={sub.id}
+                            type="button"
+                            onClick={() => {
+                              triggerAction(cat.id, label, speech);
+                              setShowAllActivities(false);
+                            }}
+                            className="px-3 py-2 rounded-xl bg-surface hover:bg-teal-50 border border-hairline hover:border-teal-600 text-ink text-sm font-semibold flex items-center gap-2 cursor-pointer transition-all"
+                          >
+                            <span className="text-lg">{sub.icon}</span>
+                            <span>{label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
         </div>
       )}
     </div>

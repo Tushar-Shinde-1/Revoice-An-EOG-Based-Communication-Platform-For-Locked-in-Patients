@@ -21,10 +21,12 @@ class EyeInputManager {
   private isConnected: boolean = false;
   private connectionType: 'ble' | 'serial' | 'simulator' = 'simulator';
   private deviceName: string = 'Simulator Mode';
-  
+
   // Web Bluetooth handles
   private bleDevice: any = null;
   private bleCharacteristic: any = null;
+  private batteryPercentage: number | null = null;
+  private batteryListeners: Set<(pct: number | null) => void> = new Set();
 
   // Web Serial handles
   private serialPort: any = null;
@@ -39,7 +41,14 @@ class EyeInputManager {
   // Frontend debounce: ignore same gesture repeated within this window
   private lastGestureTime: number = 0;
   private lastGestureType: string = '';
+
+  // Directional lockout: after a LOOK_LEFT or LOOK_RIGHT fires, suppress the
+  // OPPOSITE direction for this many ms. Prevents the eye's return-to-centre
+  // movement (which briefly overshoots) from immediately snapping focus back.
+  private lastDirectionGesture: 'LOOK_LEFT' | 'LOOK_RIGHT' | null = null;
+  private lastDirectionTime: number = 0;
   private readonly FRONTEND_DEBOUNCE_MS = 600; // ms between same gesture allowed on frontend
+  private directionLockoutMs = 250; // Short hardware rebound guard; App.tsx handles opposite-direction brake + 1200ms hold
 
   // Caregiver-controlled classification mode: false = Direct Signal, true = 1D CNN Model
   private use1dCnn: boolean = false;
@@ -72,6 +81,24 @@ class EyeInputManager {
     return () => this.modeListeners.delete(listener);
   }
 
+  public subscribeBattery(listener: (pct: number | null) => void): () => void {
+    this.batteryListeners.add(listener);
+    listener(this.batteryPercentage);
+    return () => this.batteryListeners.delete(listener);
+  }
+
+  public getBatteryPercentage(): number | null {
+    return this.batteryPercentage;
+  }
+
+  private updateBattery(pct: number | null) {
+    if (pct !== null) {
+      pct = Math.max(0, Math.min(100, Math.round(pct)));
+    }
+    this.batteryPercentage = pct;
+    this.batteryListeners.forEach(fn => fn(pct));
+  }
+
   // Subscribe to eye gesture events
   public subscribe(listener: GestureListener): () => void {
     this.listeners.add(listener);
@@ -93,6 +120,18 @@ class EyeInputManager {
       if (gesture === this.lastGestureType && (now - this.lastGestureTime) < this.FRONTEND_DEBOUNCE_MS) {
         console.log(`[EyeInput] Frontend debounce — ignoring rapid repeat ${gesture}`);
         return;
+      }
+
+      // Directional lockout: suppress the OPPOSITE direction shortly after a saccade.
+      // Prevents the natural return-to-centre eye movement from firing the opposite direction.
+      if (
+        (gesture === 'LOOK_LEFT' && this.lastDirectionGesture === 'LOOK_RIGHT') ||
+        (gesture === 'LOOK_RIGHT' && this.lastDirectionGesture === 'LOOK_LEFT')
+      ) {
+        if ((now - this.lastDirectionTime) < this.directionLockoutMs) {
+          console.log(`[EyeInput] Directional lockout — suppressing ${gesture} (held for ${this.directionLockoutMs - (now - this.lastDirectionTime)}ms more)`);
+          return;
+        }
       }
     }
 
@@ -127,6 +166,11 @@ class EyeInputManager {
       finalGesture = pred.label;
     }
 
+    // Track direction for lockout (applies to all sources so simulator stays consistent)
+    if (finalGesture === 'LOOK_LEFT' || finalGesture === 'LOOK_RIGHT') {
+      this.lastDirectionGesture = finalGesture;
+      this.lastDirectionTime = now;
+    }
     const event: EyeGestureEvent = {
       gesture: finalGesture,
       timestamp: now,
@@ -174,6 +218,7 @@ class EyeInputManager {
 
       const SERVICE_UUID = '6910123a-eb0d-4c35-9a60-bebe1dcb549d';
       const CHAR_UUID = '5f4f1107-7fc1-43b2-a540-0aa1a9f1ce78';
+      const BATTERY_CHAR_UUID = 'f633d0ec-46b4-43c1-a39f-1ca06d0602e1';
 
       console.log('Scanning for NPG Lite BLE eye controller...');
       this.bleDevice = await nav.bluetooth.requestDevice({
@@ -181,7 +226,7 @@ class EyeInputManager {
           { namePrefix: 'NPG' },
           { namePrefix: 'ESP32' }
         ],
-        optionalServices: [SERVICE_UUID]
+        optionalServices: [SERVICE_UUID, 'battery_service']
       });
 
       this.bleDevice.addEventListener('gattserverdisconnected', () => {
@@ -214,6 +259,38 @@ class EyeInputManager {
       this.isConnected = true;
       this.connectionType = 'ble';
       this.deviceName = this.bleDevice.name || 'NPG Lite BLE';
+
+      // Subscribe to real NPG Lite battery characteristic (or standard BLE Battery Service fallback)
+      try {
+        let batChar: any = null;
+        try {
+          batChar = await service.getCharacteristic(BATTERY_CHAR_UUID);
+        } catch {
+          try {
+            const batService = await server.getPrimaryService('battery_service');
+            batChar = await batService.getCharacteristic('battery_level');
+          } catch {
+            batChar = null;
+          }
+        }
+        if (batChar) {
+          try {
+            const initVal = await batChar.readValue();
+            if (initVal && initVal.byteLength > 0) {
+              this.updateBattery(initVal.getUint8(0));
+            }
+          } catch { /* ignore if read not permitted */ }
+          await batChar.startNotifications();
+          batChar.addEventListener('characteristicvaluechanged', (ev: any) => {
+            const v = ev.target.value;
+            if (v && v.byteLength > 0) {
+              this.updateBattery(v.getUint8(0));
+            }
+          });
+        }
+      } catch (batErr) {
+        console.warn('[EyeInput] Battery characteristic unavailable on this firmware:', batErr);
+      }
 
       // Start settling guard: ignore all BLE gestures for 4 seconds
       // This allows electrodes and signal baseline to stabilize after connect
@@ -284,6 +361,14 @@ class EyeInputManager {
   private parseSerialLine(line: string) {
     if (!line) return;
 
+    if (line.startsWith('BAT:')) {
+      const pct = Number(line.slice(4));
+      if (!Number.isNaN(pct)) {
+        this.updateBattery(pct);
+      }
+      return;
+    }
+
     if (line.startsWith('RAW:')) {
       const parts = line.slice(4).split(',');
       const hVal = Number(parts[0]);
@@ -312,11 +397,11 @@ class EyeInputManager {
   public async disconnect() {
     this.serialKeepReading = false;
     if (this.serialReader) {
-      try { await this.serialReader.cancel(); } catch {}
+      try { await this.serialReader.cancel(); } catch { }
       this.serialReader = null;
     }
     if (this.serialPort) {
-      try { await this.serialPort.close(); } catch {}
+      try { await this.serialPort.close(); } catch { }
       this.serialPort = null;
     }
     if (this.bleDevice && this.bleDevice.gatt.connected) {
@@ -330,6 +415,7 @@ class EyeInputManager {
     this.isConnected = false;
     this.connectionType = 'simulator';
     this.deviceName = 'Simulator Mode';
+    this.updateBattery(null);
   }
 
   // Status getters
@@ -344,8 +430,20 @@ class EyeInputManager {
   }
 
   // Update thresholds dynamically from Caregiver settings
-  public updateCalibration(_params: { horizontalThreshold?: number; blinkThreshold?: number; debounceMs?: number }) {
-    // Threshold parameters synced
+  public updateCalibration(params: {
+    horizontalThreshold?: number;
+    blinkThreshold?: number;
+    debounceMs?: number;
+    /** How long (ms) to hold position after a saccade before the opposite direction is accepted.
+     *  Higher = more stable (less accidental snapping back), Lower = more responsive.
+     *  Default: 900 ms */
+    directionLockoutMs?: number;
+  }) {
+    if (params.directionLockoutMs !== undefined) {
+      this.directionLockoutMs = params.directionLockoutMs;
+      console.log(`[EyeInput] Directional lockout updated → ${params.directionLockoutMs}ms`);
+    }
+    // Other threshold parameters can be synced here as firmware calibration expands
   }
 
   // ==========================================

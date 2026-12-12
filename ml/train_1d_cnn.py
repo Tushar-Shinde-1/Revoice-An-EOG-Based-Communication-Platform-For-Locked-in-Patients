@@ -281,19 +281,22 @@ def train_model(X, y, epochs=35, batch_size=16, lr=0.001, output_dir="weights"):
     print(cm)
 
     # Export to ONNX for Web / Edge Deployment
-    onnx_path = os.path.join(output_dir, "eog_1d_cnn.onnx")
-    dummy_input = torch.randn(1, 2, 200, device=device)
-    torch.onnx.export(
-        model,
-        dummy_input,
-        onnx_path,
-        export_params=True,
-        opset_version=14,
-        input_names=['eog_signal'],
-        output_names=['command_probabilities'],
-        dynamic_axes={'eog_signal': {0: 'batch_size'}, 'command_probabilities': {0: 'batch_size'}}
-    )
-    print(f"Exported ONNX Model to: {onnx_path}")
+    try:
+        onnx_path = os.path.join(output_dir, "eog_1d_cnn.onnx")
+        dummy_input = torch.randn(1, 2, 200, device=device)
+        torch.onnx.export(
+            model,
+            dummy_input,
+            onnx_path,
+            export_params=True,
+            opset_version=14,
+            input_names=['eog_signal'],
+            output_names=['command_probabilities'],
+            dynamic_axes={'eog_signal': {0: 'batch_size'}, 'command_probabilities': {0: 'batch_size'}}
+        )
+        print(f"Exported ONNX Model to: {onnx_path}")
+    except Exception as e:
+        print(f"Note: ONNX export skipped ({e}). PyTorch model checkpoint saved successfully.")
 
 
 # =====================================================================

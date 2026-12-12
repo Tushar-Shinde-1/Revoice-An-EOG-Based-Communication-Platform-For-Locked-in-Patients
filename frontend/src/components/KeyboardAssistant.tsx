@@ -2,8 +2,11 @@ import React, { useState, useEffect } from 'react';
 import { Volume2, Check, Sparkles } from 'lucide-react';
 import { speechService } from '../services/speechService';
 import { apiService } from '../services/apiService';
+import { TRANSLATIONS } from '../i18n/translations';
+import type { Language } from '../i18n/translations';
 
 interface KeyboardAssistantProps {
+  lang: Language;
   focusedIndex: number;
   triggerSelect: boolean;
   onSelectHandled: () => void;
@@ -20,43 +23,41 @@ const COMMON_WORDS_DICTIONARY = [
   'DOCTOR', 'MEDICINE', 'COLD', 'HOT', 'GOOD', 'BAD', 'FAMILY'
 ];
 
-const QUICK_PHRASES = [
-  'I love you',
-  'Thank you for caring',
-  'Please adjust my pillow',
-  'I am tired, want to sleep',
-  'Can we open the window?',
-  'What time is it?'
+const MARATHI_WORDS_DICTIONARY = [
+  'मला', 'पाणी', 'जेवण', 'औषध', 'मदत', 'डॉक्टर', 'नर्स', 'उशी',
+  'पांघरूण', 'पंखा', 'थंडी', 'गरम', 'धन्यवाद', 'होय', 'नाही',
+  'वेदना', 'डोके', 'झोप', 'स्वच्छतागृह', 'कुटुंब', 'कृपया'
 ];
 
-// Layout with rows of letters, utility keys
-const KEYBOARD_KEYS = [
-  'A', 'B', 'C', 'D', 'E', 'F',
-  'G', 'H', 'I', 'J', 'K', 'L',
-  'M', 'N', 'O', 'P', 'Q', 'R',
-  'S', 'T', 'U', 'V', 'W', 'X',
-  'Y', 'Z', 'SPACE', 'DEL', 'CLEAR', 'SPEAK'
+// English layout: 3 rows of 11 columns with SPACE at the end of every row
+const ENGLISH_KEYBOARD_KEYS = [
+  'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'SPACE',
+  'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'SPACE',
+  'U', 'V', 'W', 'X', 'Y', 'Z', 'DEL', 'CLEAR', 'SPEAK', 'SPACE'
+];
+
+// Marathi (Devanagari) layout: 3 rows of 17 columns with SPACE at the end of every row
+const MARATHI_KEYBOARD_KEYS = [
+  'अ', 'आ', 'इ', 'ई', 'उ', 'ए', 'ओ', 'ा', 'ि', 'ी', 'ु', 'ू', 'े', 'ै', 'ो', 'ौ', 'SPACE',
+  'ं', '्', 'क', 'ख', 'ग', 'घ', 'च', 'ज', 'ट', 'ड', 'त', 'थ', 'द', 'ध', 'न', 'प', 'SPACE',
+  'फ', 'ब', 'भ', 'म', 'य', 'र', 'ल', 'व', 'श', 'स', 'ह', 'ळ', 'DEL', 'CLEAR', 'SPEAK', 'SPACE'
 ];
 
 export const KeyboardAssistant: React.FC<KeyboardAssistantProps> = ({
+  lang,
   focusedIndex,
   triggerSelect,
   onSelectHandled,
   activeItemCount
 }) => {
+  const t = TRANSLATIONS[lang].keyboard;
+  const activeKeys = lang === 'mr' ? MARATHI_KEYBOARD_KEYS : ENGLISH_KEYBOARD_KEYS;
   const [text, setText] = useState<string>('');
   const [suggestions, setSuggestions] = useState<string[]>([]);
-  const [sentenceSuggestions, setSentenceSuggestions] = useState<string[]>([
-    'I need some water please.',
-    'Please adjust my pillow, it is uncomfortable.',
-    'I am feeling cold, please put a blanket on me.',
-    'Thank you very much for taking care of me.'
-  ]);
-  const [recSource, setRecSource] = useState<string>('ux+general');
   const [lastActionToast, setLastActionToast] = useState<string | null>(null);
 
-  // Keep KEYBOARD_KEYS at indices 0..29; append word & sentence suggestions after for EOG selection
-  const totalSelectableCount = KEYBOARD_KEYS.length + suggestions.length + sentenceSuggestions.length;
+  // Keep activeKeys first; append word & quick phrase suggestions after for EOG selection
+  const totalSelectableCount = activeKeys.length + suggestions.length + t.quickPhrases.length;
 
   useEffect(() => {
     activeItemCount(totalSelectableCount);
@@ -71,42 +72,43 @@ export const KeyboardAssistant: React.FC<KeyboardAssistantProps> = ({
 
     // Instant local prefix fallback so UI feels immediate
     if (currentWord.length >= 1) {
-      const matched = COMMON_WORDS_DICTIONARY.filter(w => w.startsWith(currentWord) && w !== currentWord).slice(0, 4);
+      const dict = lang === 'mr' ? MARATHI_WORDS_DICTIONARY : COMMON_WORDS_DICTIONARY;
+      const matched = dict.filter(w => w.startsWith(currentWord) && w !== currentWord).slice(0, 4);
       setSuggestions(matched);
     }
 
     const timer = setTimeout(async () => {
+      if (lang === 'mr') {
+        if (!currentWord) {
+          setSuggestions(['मला', 'पाणी', 'मदत', 'औषध', 'धन्यवाद']);
+        }
+        return;
+      }
       const res = await apiService.getKeyboardRecommendations(text);
       if (res.wordSuggestions.length > 0) {
         setSuggestions(res.wordSuggestions);
       } else if (!currentWord) {
         setSuggestions(['I', 'PLEASE', 'WATER', 'NEED', 'HELP']);
       }
-      if (res.sentenceSuggestions.length > 0) {
-        setSentenceSuggestions(res.sentenceSuggestions);
-      }
-      if (res.source) {
-        setRecSource(res.source);
-      }
     }, 150);
 
     return () => clearTimeout(timer);
-  }, [text]);
+  }, [text, lang]);
 
-  // Handle Triple Blink selection across keys + word suggestions + sentence suggestions
+  // Handle Double/Triple Blink selection across keys + word suggestions + quick phrases
   useEffect(() => {
     if (!triggerSelect) return;
 
-    if (focusedIndex < KEYBOARD_KEYS.length) {
-      const selectedKey = KEYBOARD_KEYS[focusedIndex];
+    if (focusedIndex < activeKeys.length) {
+      const selectedKey = activeKeys[focusedIndex];
       if (selectedKey) handleKeyAction(selectedKey);
-    } else if (focusedIndex < KEYBOARD_KEYS.length + suggestions.length) {
-      const word = suggestions[focusedIndex - KEYBOARD_KEYS.length];
+    } else if (focusedIndex < activeKeys.length + suggestions.length) {
+      const word = suggestions[focusedIndex - activeKeys.length];
       if (word) insertSuggestion(word);
     } else {
-      const sentIdx = focusedIndex - KEYBOARD_KEYS.length - suggestions.length;
-      const sentence = sentenceSuggestions[sentIdx];
-      if (sentence) insertPhrase(sentence);
+      const quickIdx = focusedIndex - activeKeys.length - suggestions.length;
+      const phrase = t.quickPhrases[quickIdx];
+      if (phrase) insertPhrase(phrase);
     }
 
     onSelectHandled();
@@ -126,7 +128,7 @@ export const KeyboardAssistant: React.FC<KeyboardAssistantProps> = ({
       if (text.trim()) {
         speakAndSend();
       } else {
-        speechService.speak('Please type something first.');
+        speechService.speak(t.typeFirst);
       }
     } else {
       // Normal character
@@ -139,7 +141,7 @@ export const KeyboardAssistant: React.FC<KeyboardAssistantProps> = ({
     if (!phrase) return;
 
     speechService.speak(phrase);
-    setLastActionToast(`Spoken: "${phrase}"`);
+    setLastActionToast(`${t.spokenToast} "${phrase}"`);
 
     await apiService.createRequest({
       category: 'keyboard',
@@ -168,7 +170,7 @@ export const KeyboardAssistant: React.FC<KeyboardAssistantProps> = ({
     speechService.playSelectionTone();
     setText(phrase);
     speechService.speak(phrase);
-    setLastActionToast(`Spoken: "${phrase}"`);
+    setLastActionToast(`${t.spokenToast} "${phrase}"`);
     await apiService.createRequest({
       category: 'keyboard',
       label: 'Eye-Typed Message',
@@ -185,15 +187,15 @@ export const KeyboardAssistant: React.FC<KeyboardAssistantProps> = ({
       <div className="p-4 md:p-5 rounded-2xl bg-surface border-2 border-teal-600 shadow-sm flex flex-col gap-2">
         <div className="flex items-center justify-between text-xs md:text-sm font-semibold text-secondary">
           <span className="flex items-center gap-1.5 text-teal-800">
-            <Volume2 size={16} /> Eye-Typed Message Display
+            <Volume2 size={16} /> {t.title}
           </span>
-          <span>{text.length} characters</span>
+          <span>{text.length} {t.chars}</span>
         </div>
 
         <div className="min-h-[60px] md:min-h-[72px] flex items-center px-4 py-2 rounded-xl bg-inset border border-hairline text-2xl md:text-3xl font-mono text-ink tracking-wide break-words">
           {text || (
             <span className="text-muted font-sans text-xl md:text-2xl font-normal">
-              Look Left / Right to navigate keys • Triple-Blink to type...
+              {t.placeholder}
             </span>
           )}
         </div>
@@ -201,9 +203,9 @@ export const KeyboardAssistant: React.FC<KeyboardAssistantProps> = ({
         {/* Live Word Predictions (UX History + General + LLM) */}
         {suggestions.length > 0 && (
           <div className="flex items-center gap-2 pt-1 overflow-x-auto">
-            <span className="text-xs text-secondary font-medium shrink-0">Word Suggestions:</span>
+            <span className="text-xs text-secondary font-medium shrink-0">{t.wordSuggestions}</span>
             {suggestions.map((sug, i) => {
-              const isWordFocused = focusedIndex === KEYBOARD_KEYS.length + i;
+              const isWordFocused = focusedIndex === activeKeys.length + i;
               return (
                 <button
                   key={i}
@@ -229,28 +231,29 @@ export const KeyboardAssistant: React.FC<KeyboardAssistantProps> = ({
         </div>
       )}
 
-      {/* Virtual Eye Keyboard Grid */}
-      <div className="grid grid-cols-6 gap-2 sm:gap-2.5 md:gap-3 flex-1 items-stretch">
-        {KEYBOARD_KEYS.map((key, idx) => {
+      {/* Virtual Eye Keyboard Grid (3 compact rows) */}
+      <div className={`grid ${lang === 'mr' ? 'grid-cols-17' : 'grid-cols-11'} gap-1.5 items-stretch`}>
+        {activeKeys.map((key, idx) => {
           const isFocused = focusedIndex === idx;
           const isSpeak = key === 'SPEAK';
           const isDel = key === 'DEL';
           const isClear = key === 'CLEAR';
           const isSpace = key === 'SPACE';
+          const isUtility = isSpeak || isDel || isClear || isSpace;
 
           let keyColorClass = 'bg-surface border-hairline text-ink hover:border-strong';
-          if (isSpeak) keyColorClass = 'bg-emerald-50 border-emerald-300 text-emerald-800 font-bold';
+          if (isSpeak) keyColorClass = 'col-span-2 bg-emerald-50 border-emerald-300 text-emerald-800 font-bold';
           else if (isDel) keyColorClass = 'bg-amber-50 border-amber-300 text-amber-800';
           else if (isClear) keyColorClass = 'bg-rose-50 border-rose-300 text-rose-700';
           else if (isSpace) keyColorClass = 'bg-blue-50 border-blue-300 text-blue-700';
 
           return (
             <div
-              key={key}
+              key={`${key}-${idx}`}
               onClick={() => handleKeyAction(key)}
               className={`
-                relative p-3 md:p-4 rounded-xl flex items-center justify-center text-center cursor-pointer select-none
-                border-2 transition-all duration-200 text-lg md:text-2xl font-bold font-mono shadow-xs
+                relative px-1.5 py-2 md:px-2 md:py-2.5 rounded-xl flex items-center justify-center text-center cursor-pointer select-none
+                border-2 transition-all duration-200 font-black font-mono shadow-xs
                 ${keyColorClass}
                 ${isFocused ? 'eye-focus-active' : ''}
               `}
@@ -260,59 +263,37 @@ export const KeyboardAssistant: React.FC<KeyboardAssistantProps> = ({
                   KEY
                 </div>
               )}
-              {key}
+              <span className={isUtility ? 'text-xs md:text-base font-extrabold whitespace-nowrap' : 'text-xl md:text-2xl font-black'}>
+                {t.keyLabels[key] || key}
+              </span>
             </div>
           );
         })}
       </div>
 
-      {/* Recommended Sentences (UX History + General Actions) */}
-      <div className="p-3 rounded-xl bg-teal-50 border border-teal-200">
-        <div className="text-xs text-teal-800 mb-2 font-semibold flex items-center justify-between gap-2">
-          <span className="flex items-center gap-1.5">
-            <Sparkles size={14} className="text-teal-700" />
-            Recommended Sentences (UX + General Actions):
-          </span>
-          <span className="text-[10px] px-2 py-0.5 rounded-full bg-surface text-secondary border border-hairline font-mono">
-            {recSource}
-          </span>
+      {/* Quick Phrase Shortcuts (Caregiver / Patient presets) */}
+      <div className="p-3 rounded-xl bg-surface border border-hairline">
+        <div className="text-sm md:text-base text-secondary mb-2.5 font-bold flex items-center gap-1.5">
+          <Sparkles size={16} className="text-amber-700" />
+          <span>{t.quickPhrasesTitle}</span>
         </div>
-        <div className="flex flex-wrap gap-2">
-          {sentenceSuggestions.map((sentence, idx) => {
-            const isSentFocused = focusedIndex === KEYBOARD_KEYS.length + suggestions.length + idx;
+        <div className="flex flex-wrap gap-2.5">
+          {t.quickPhrases.map((phrase, idx) => {
+            const isQuickFocused = focusedIndex === activeKeys.length + suggestions.length + idx;
             return (
               <button
                 key={idx}
-                onClick={() => insertPhrase(sentence)}
-                className={`px-3 py-1.5 rounded-lg border text-xs md:text-sm font-medium transition-all cursor-pointer ${
-                  isSentFocused
-                    ? 'eye-focus-active text-teal-800 font-semibold'
-                    : 'bg-surface hover:bg-inset border-hairline hover:border-teal-600 text-ink'
+                onClick={() => insertPhrase(phrase)}
+                className={`px-4 py-2 rounded-xl border-2 text-base md:text-lg font-bold transition-all cursor-pointer ${
+                  isQuickFocused
+                    ? 'eye-focus-active text-teal-800 font-extrabold'
+                    : 'bg-inset hover:bg-teal-50 border-hairline hover:border-teal-600 text-ink'
                 }`}
               >
-                "{sentence}"
+                "{phrase}"
               </button>
             );
           })}
-        </div>
-      </div>
-
-      {/* Quick Phrase Shortcuts (Caregiver / Patient presets) */}
-      <div className="p-3 rounded-xl bg-surface border border-hairline">
-        <div className="text-xs text-secondary mb-2 font-medium flex items-center gap-1.5">
-          <Sparkles size={14} className="text-amber-700" />
-          <span>Quick Patient Phrases (Click or select to speak immediately):</span>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {QUICK_PHRASES.map((phrase, idx) => (
-            <button
-              key={idx}
-              onClick={() => insertPhrase(phrase)}
-              className="px-3 py-1.5 rounded-lg bg-inset hover:bg-teal-50 border border-hairline hover:border-teal-600 text-ink text-xs md:text-sm font-medium transition-all cursor-pointer"
-            >
-              "{phrase}"
-            </button>
-          ))}
         </div>
       </div>
     </div>

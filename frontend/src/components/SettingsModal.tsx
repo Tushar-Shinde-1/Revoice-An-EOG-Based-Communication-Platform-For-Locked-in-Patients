@@ -20,13 +20,17 @@ import type { EyeGesture } from '../services/eyeInputManager';
 import { speechService } from '../services/speechService';
 import { apiService } from '../services/apiService';
 import type { CaregiverSettingsData, DatasetStats, DatasetSampleRecord } from '../services/apiService';
+import { TRANSLATIONS } from '../i18n/translations';
+import type { Language } from '../i18n/translations';
 
 interface SettingsModalProps {
+  lang: Language;
   isOpen: boolean;
   onClose: () => void;
 }
 
-export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose }) => {
+export const SettingsModal: React.FC<SettingsModalProps> = ({ lang, isOpen, onClose }) => {
+  const t = TRANSLATIONS[lang].settings;
   const [activeTab, setActiveTab] = useState<'calibration' | 'speech' | 'hardware' | 'caregiver' | 'dataset'>('calibration');
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [isCalibrating, setIsCalibrating] = useState<boolean>(false);
@@ -341,8 +345,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
               <Sliders size={22} />
             </div>
             <div className="min-w-0">
-              <h3 className="text-xl font-bold text-ink truncate">Caregiver Calibration & Settings</h3>
-              <p className="text-xs text-secondary truncate">Tuning EOG thresholds, speech voice & hardware links</p>
+              <h3 className="text-xl font-bold text-ink truncate">{t.title}</h3>
+              <p className="text-xs text-secondary truncate">{t.subtitle}</p>
             </div>
           </div>
 
@@ -358,11 +362,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
         {/* Tabs Bar */}
         <div className="flex items-center gap-2 px-6 pt-3 border-b border-hairline bg-inset overflow-x-auto shrink-0">
           {[
-            { id: 'calibration', label: 'EOG Calibration' },
-            { id: 'dataset', label: 'AI Dataset (Module 2)' },
-            { id: 'speech', label: 'Voice & Speech' },
-            { id: 'hardware', label: 'Hardware Connection' },
-            { id: 'caregiver', label: 'Caregiver Info' }
+            { id: 'calibration', label: t.tabs.calibration },
+            { id: 'dataset', label: t.tabs.dataset },
+            { id: 'speech', label: t.tabs.speech },
+            { id: 'hardware', label: t.tabs.hardware },
+            { id: 'caregiver', label: t.tabs.caregiver }
           ].map(tab => (
             <button
               key={tab.id}
@@ -403,7 +407,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                   className="px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-bold text-sm flex items-center gap-2 shadow-sm cursor-pointer whitespace-nowrap"
                 >
                   <RefreshCw size={16} className={isCalibrating ? 'animate-spin' : ''} />
-                  {isCalibrating ? `Relax Eyes (${calibCountdown}s)...` : 'Calibrate Resting Baseline'}
+                  {isCalibrating ? `${t.calibrating} (${calibCountdown}s)...` : t.calibrateBtn}
                 </button>
               </div>
 
@@ -1017,12 +1021,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
 
         {/* Footer with Save Button */}
         <div className="px-6 py-4 border-t border-hairline bg-inset flex items-center justify-between shrink-0">
-          <span className="text-xs text-muted">MongoDB Synced Configuration</span>
+          <span className="text-xs text-muted">{t.footerNote}</span>
           <button
             onClick={saveSettings}
             className="px-6 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-bold text-sm flex items-center gap-2 shadow-sm cursor-pointer transition-all"
           >
-            <Save size={16} /> Save Changes
+            <Save size={16} /> {t.saveBtn}
           </button>
         </div>
       </div>
