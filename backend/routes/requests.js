@@ -19,7 +19,7 @@ router.get('/', async (req, res) => {
 // POST a new patient request
 router.post('/', async (req, res) => {
   try {
-    const { category, subCategory, label, speechText, urgency, triggerMethod } = req.body;
+    const { category, subCategory, label, speechText, translatedText, language, urgency, triggerMethod } = req.body;
     
     if (!category || !label || !speechText) {
       return res.status(400).json({ success: false, error: 'Category, label, and speechText are required' });
@@ -30,6 +30,8 @@ router.post('/', async (req, res) => {
       subCategory: subCategory || '',
       label,
       speechText,
+      translatedText: translatedText || '',
+      language: ['en', 'mr', 'hi'].includes(language) ? language : 'en',
       urgency: urgency || 'normal',
       triggerMethod: triggerMethod || 'triple_blink'
     });

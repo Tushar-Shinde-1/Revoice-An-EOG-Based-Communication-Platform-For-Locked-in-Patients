@@ -54,6 +54,15 @@ const SettingsSchema = new mongoose.Schema({
     audioTonesEnabled: {
       type: Boolean,
       default: true
+    },
+    language: {
+      type: String,
+      enum: ['en', 'mr', 'hi'],
+      default: 'en'
+    },
+    useSarvamAi: {
+      type: Boolean,
+      default: true
     }
   },
   // Caregiver Information
