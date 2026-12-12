@@ -25,6 +25,8 @@ class EyeInputManager {
   // Web Bluetooth handles
   private bleDevice: any = null;
   private bleCharacteristic: any = null;
+  private batteryPercentage: number | null = null;
+  private batteryListeners: Set<(pct: number | null) => void> = new Set();
 
   // Web Serial handles
   private serialPort: any = null;
@@ -77,6 +79,24 @@ class EyeInputManager {
   public subscribeMode(listener: (use1dCnn: boolean) => void): () => void {
     this.modeListeners.add(listener);
     return () => this.modeListeners.delete(listener);
+  }
+
+  public subscribeBattery(listener: (pct: number | null) => void): () => void {
+    this.batteryListeners.add(listener);
+    listener(this.batteryPercentage);
+    return () => this.batteryListeners.delete(listener);
+  }
+
+  public getBatteryPercentage(): number | null {
+    return this.batteryPercentage;
+  }
+
+  private updateBattery(pct: number | null) {
+    if (pct !== null) {
+      pct = Math.max(0, Math.min(100, Math.round(pct)));
+    }
+    this.batteryPercentage = pct;
+    this.batteryListeners.forEach(fn => fn(pct));
   }
 
   // Subscribe to eye gesture events
@@ -198,6 +218,7 @@ class EyeInputManager {
 
       const SERVICE_UUID = '6910123a-eb0d-4c35-9a60-bebe1dcb549d';
       const CHAR_UUID = '5f4f1107-7fc1-43b2-a540-0aa1a9f1ce78';
+      const BATTERY_CHAR_UUID = 'f633d0ec-46b4-43c1-a39f-1ca06d0602e1';
 
       console.log('Scanning for NPG Lite BLE eye controller...');
       this.bleDevice = await nav.bluetooth.requestDevice({
@@ -205,7 +226,7 @@ class EyeInputManager {
           { namePrefix: 'NPG' },
           { namePrefix: 'ESP32' }
         ],
-        optionalServices: [SERVICE_UUID]
+        optionalServices: [SERVICE_UUID, 'battery_service']
       });
 
       this.bleDevice.addEventListener('gattserverdisconnected', () => {
@@ -238,6 +259,38 @@ class EyeInputManager {
       this.isConnected = true;
       this.connectionType = 'ble';
       this.deviceName = this.bleDevice.name || 'NPG Lite BLE';
+
+      // Subscribe to real NPG Lite battery characteristic (or standard BLE Battery Service fallback)
+      try {
+        let batChar: any = null;
+        try {
+          batChar = await service.getCharacteristic(BATTERY_CHAR_UUID);
+        } catch {
+          try {
+            const batService = await server.getPrimaryService('battery_service');
+            batChar = await batService.getCharacteristic('battery_level');
+          } catch {
+            batChar = null;
+          }
+        }
+        if (batChar) {
+          try {
+            const initVal = await batChar.readValue();
+            if (initVal && initVal.byteLength > 0) {
+              this.updateBattery(initVal.getUint8(0));
+            }
+          } catch { /* ignore if read not permitted */ }
+          await batChar.startNotifications();
+          batChar.addEventListener('characteristicvaluechanged', (ev: any) => {
+            const v = ev.target.value;
+            if (v && v.byteLength > 0) {
+              this.updateBattery(v.getUint8(0));
+            }
+          });
+        }
+      } catch (batErr) {
+        console.warn('[EyeInput] Battery characteristic unavailable on this firmware:', batErr);
+      }
 
       // Start settling guard: ignore all BLE gestures for 4 seconds
       // This allows electrodes and signal baseline to stabilize after connect
@@ -308,6 +361,14 @@ class EyeInputManager {
   private parseSerialLine(line: string) {
     if (!line) return;
 
+    if (line.startsWith('BAT:')) {
+      const pct = Number(line.slice(4));
+      if (!Number.isNaN(pct)) {
+        this.updateBattery(pct);
+      }
+      return;
+    }
+
     if (line.startsWith('RAW:')) {
       const parts = line.slice(4).split(',');
       const hVal = Number(parts[0]);
@@ -354,6 +415,7 @@ class EyeInputManager {
     this.isConnected = false;
     this.connectionType = 'simulator';
     this.deviceName = 'Simulator Mode';
+    this.updateBattery(null);
   }
 
   // Status getters

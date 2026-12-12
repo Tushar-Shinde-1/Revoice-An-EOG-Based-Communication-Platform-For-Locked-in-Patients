@@ -7,6 +7,7 @@ class SpeechAudioService {
   private pitch: number = 1.0;
   private volume: number = 1.0;
   private tonesEnabled: boolean = true;
+  private language: 'en' | 'mr' = 'en';
 
   constructor() {
     if (typeof window !== 'undefined') {
@@ -37,6 +38,20 @@ class SpeechAudioService {
       // Prefer clear natural English voice
       const preferred = voices.find(v => v.lang.startsWith('en') && (v.name.includes('Natural') || v.name.includes('Google') || v.name.includes('Samantha') || v.name.includes('Daniel')));
       this.voice = preferred || voices.find(v => v.lang.startsWith('en')) || voices[0];
+    }
+  }
+
+  public setLanguage(lang: 'en' | 'mr') {
+    this.language = lang;
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    const voices = window.speechSynthesis.getVoices();
+    if (lang === 'mr') {
+      const mrVoice = voices.find(v => v.lang.toLowerCase().startsWith('mr')) || voices.find(v => v.lang.toLowerCase().startsWith('hi'));
+      if (mrVoice) this.voice = mrVoice;
+    } else {
+      const enVoice = voices.find(v => v.lang.startsWith('en') && (v.name.includes('Natural') || v.name.includes('Google') || v.name.includes('Samantha') || v.name.includes('Daniel')))
+        || voices.find(v => v.lang.startsWith('en'));
+      if (enVoice) this.voice = enVoice;
     }
   }
 
@@ -117,6 +132,7 @@ class SpeechAudioService {
     try {
       window.speechSynthesis.cancel(); // Cancel any ongoing speech
       const utterance = new SpeechSynthesisUtterance(text);
+      utterance.lang = this.language === 'mr' ? 'mr-IN' : 'en-US';
       if (this.voice) {
         utterance.voice = this.voice;
       }

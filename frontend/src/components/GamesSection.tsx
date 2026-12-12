@@ -16,8 +16,11 @@ import {
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { speechService } from '../services/speechService';
+import { TRANSLATIONS } from '../i18n/translations';
+import type { Language } from '../i18n/translations';
 
 interface GamesSectionProps {
+  lang: Language;
   focusedIndex: number;
   triggerSelect: boolean;
   onSelectHandled: () => void;
@@ -25,11 +28,13 @@ interface GamesSectionProps {
 }
 
 export const GamesSection: React.FC<GamesSectionProps> = ({
+  lang,
   focusedIndex,
   triggerSelect,
   onSelectHandled,
   activeItemCount
 }) => {
+  const t = TRANSLATIONS[lang].games;
   const [activeGame, setActiveGame] = useState<'menu' | 'match' | 'memory' | 'tictactoe'>('menu');
 
   // Inform parent of menu item count if in game picker menu
@@ -67,20 +72,20 @@ export const GamesSection: React.FC<GamesSectionProps> = ({
               onClick={() => setActiveGame('menu')}
               className="px-3 py-1.5 rounded-xl bg-surface hover:bg-subtle text-ink flex items-center gap-1.5 text-sm font-semibold border border-hairline transition-all cursor-pointer"
             >
-              <ArrowLeft size={16} /> Exit Game
+              <ArrowLeft size={16} /> {t.exit}
             </button>
           )}
           <h2 className="text-xl md:text-2xl font-bold text-ink flex items-center gap-2">
             <Trophy className="text-amber-700" size={24} />
-            {activeGame === 'menu' && 'Cognitive & Eye-Controlled Games'}
-            {activeGame === 'match' && 'Calm Shape & Color Match'}
-            {activeGame === 'memory' && 'Card Memory Match'}
-            {activeGame === 'tictactoe' && 'Tic-Tac-Toe (Patient vs Caretaker / Bot)'}
+            {activeGame === 'menu' && t.menuTitle}
+            {activeGame === 'match' && t.matchTitle}
+            {activeGame === 'memory' && t.memoryTitle}
+            {activeGame === 'tictactoe' && t.tttTitle}
           </h2>
         </div>
 
         <div className="text-xs text-secondary bg-surface px-3 py-1 rounded-full border border-hairline">
-          Self-Paced: Look Left / Right + Triple-Blink
+          {t.selfPacedHint}
         </div>
       </div>
 
@@ -98,12 +103,12 @@ export const GamesSection: React.FC<GamesSectionProps> = ({
             <div className="w-24 h-24 rounded-2xl bg-teal-50 text-teal-700 border border-teal-200 flex items-center justify-center mb-4">
               <Target size={44} />
             </div>
-            <h3 className="text-2xl font-bold text-ink mb-2">Shape Match</h3>
+            <h3 className="text-2xl font-bold text-ink mb-2">{t.matchTitle}</h3>
             <p className="text-sm text-secondary mb-4">
-              No timers or fast moves. Look Left or Right to pick the matching shape &amp; color at your own pace.
+              {t.shapeCardDesc}
             </p>
             <span className="px-3 py-1 rounded-full bg-teal-50 text-teal-800 border border-teal-200 text-xs font-semibold">
-              Calm • Self-Paced
+              {t.shapeBadge}
             </span>
           </div>
 
@@ -118,12 +123,12 @@ export const GamesSection: React.FC<GamesSectionProps> = ({
             <div className="w-24 h-24 rounded-2xl bg-blue-50 text-blue-700 border border-blue-200 flex items-center justify-center mb-4">
               <LayoutGrid size={44} />
             </div>
-            <h3 className="text-2xl font-bold text-ink mb-2">Memory Match</h3>
+            <h3 className="text-2xl font-bold text-ink mb-2">{t.memoryTitle}</h3>
             <p className="text-sm text-secondary mb-4">
-              Navigate across hidden cards with Left / Right gaze and Triple-Blink to flip and match pairs!
+              {t.memoryCardDesc}
             </p>
             <span className="px-3 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-200 text-xs font-semibold">
-              Left / Right + Triple Blink
+              {t.memoryBadge}
             </span>
           </div>
 
@@ -138,12 +143,12 @@ export const GamesSection: React.FC<GamesSectionProps> = ({
             <div className="w-24 h-24 rounded-2xl bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center justify-center mb-4">
               <Grid3X3 size={44} />
             </div>
-            <h3 className="text-2xl font-bold text-ink mb-2">Tic-Tac-Toe</h3>
+            <h3 className="text-2xl font-bold text-ink mb-2">{t.tttTitle}</h3>
             <p className="text-sm text-secondary mb-4">
-              Classic 3x3 strategy game. Play turn-by-turn against the Caretaker or the built-in Bot!
+              {t.tttCardDesc}
             </p>
             <span className="px-3 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-semibold">
-              vs Caretaker or Bot
+              {t.tttBadge}
             </span>
           </div>
         </div>
@@ -152,6 +157,7 @@ export const GamesSection: React.FC<GamesSectionProps> = ({
       {/* GAME 1: CALM SHAPE & COLOR MATCH */}
       {activeGame === 'match' && (
         <CalmShapeMatchGame
+          lang={lang}
           focusedIndex={focusedIndex}
           triggerSelect={triggerSelect}
           onSelectHandled={onSelectHandled}
@@ -162,6 +168,7 @@ export const GamesSection: React.FC<GamesSectionProps> = ({
       {/* GAME 2: CARD MEMORY */}
       {activeGame === 'memory' && (
         <CardMemoryGame
+          lang={lang}
           focusedIndex={focusedIndex}
           triggerSelect={triggerSelect}
           onSelectHandled={onSelectHandled}
@@ -172,6 +179,7 @@ export const GamesSection: React.FC<GamesSectionProps> = ({
       {/* GAME 3: TIC-TAC-TOE */}
       {activeGame === 'tictactoe' && (
         <TicTacToeGame
+          lang={lang}
           focusedIndex={focusedIndex}
           triggerSelect={triggerSelect}
           onSelectHandled={onSelectHandled}
@@ -234,11 +242,13 @@ function shuffleOptions(options: MatchOption[]): MatchOption[] {
 }
 
 const CalmShapeMatchGame: React.FC<{
+  lang: Language;
   focusedIndex: number;
   triggerSelect: boolean;
   onSelectHandled: () => void;
   activeItemCount: (count: number) => void;
-}> = ({ focusedIndex, triggerSelect, onSelectHandled, activeItemCount }) => {
+}> = ({ lang, focusedIndex, triggerSelect, onSelectHandled, activeItemCount }) => {
+  const t = TRANSLATIONS[lang].games;
   const [choices, setChoices] = useState<MatchOption[]>(() => shuffleOptions(MATCH_OPTIONS));
   const [target, setTarget] = useState<MatchOption>(() => MATCH_OPTIONS[0]);
   const [score, setScore] = useState<number>(0);
@@ -304,14 +314,14 @@ const CalmShapeMatchGame: React.FC<{
       {/* Scoreboard */}
       <div className="flex items-center justify-between w-full max-w-[600px] px-1">
         <div className="flex items-center gap-4 font-mono font-bold">
-          <span className="text-teal-700 text-lg">Score: {score}</span>
-          <span className="text-amber-700 text-sm">Streak: {streak}</span>
+          <span className="text-teal-700 text-lg">{t.score} {score}</span>
+          <span className="text-amber-700 text-sm">{t.streak} {streak}</span>
         </div>
         <button
           onClick={resetGame}
           className="px-3 py-1 rounded-lg bg-surface border border-hairline text-xs text-secondary hover:bg-subtle flex items-center gap-1 cursor-pointer font-semibold"
         >
-          <RotateCcw size={14} /> Reset Score
+          <RotateCcw size={14} /> {t.resetScore}
         </button>
       </div>
 
@@ -319,11 +329,11 @@ const CalmShapeMatchGame: React.FC<{
       <div className="w-full max-w-[600px] p-5 rounded-2xl bg-surface border-2 border-teal-600 shadow-xs flex items-center justify-between gap-4">
         <div>
           <span className="text-xs font-semibold uppercase tracking-wider text-muted">
-            Find &amp; Select This Shape
+            {t.findShape}
           </span>
           <h3 className="text-2xl font-bold text-ink mt-0.5">{target.label}</h3>
           <p className="text-xs text-secondary mt-0.5">
-            Look Left / Right to move highlight • Triple-Blink to select
+            {t.pickHint}
           </p>
         </div>
         <div className={`w-16 h-16 rounded-2xl border flex items-center justify-center shrink-0 ${target.bgClass} ${target.colorClass} ${target.borderClass}`}>
@@ -380,11 +390,13 @@ interface CardItem {
 const SYMBOLS = ['🌟', '🍎', '💎', '🔔'];
 
 const CardMemoryGame: React.FC<{
+  lang: Language;
   focusedIndex: number;
   triggerSelect: boolean;
   onSelectHandled: () => void;
   activeItemCount: (count: number) => void;
-}> = ({ focusedIndex, triggerSelect, onSelectHandled, activeItemCount }) => {
+}> = ({ lang, focusedIndex, triggerSelect, onSelectHandled, activeItemCount }) => {
+  const t = TRANSLATIONS[lang].games;
   const [cards, setCards] = useState<CardItem[]>([]);
   const [flippedIndices, setFlippedIndices] = useState<number[]>([]);
   const [matchesCount, setMatchesCount] = useState<number>(0);
@@ -452,12 +464,12 @@ const CardMemoryGame: React.FC<{
   return (
     <div className="flex flex-col items-center justify-center flex-1 gap-4">
       <div className="flex items-center justify-between w-full max-w-[600px] text-ink font-bold">
-        <span className="text-blue-700">Pairs Found: {matchesCount} / 4</span>
+        <span className="text-blue-700">{t.pairsFound} {matchesCount} / 4</span>
         <button
           onClick={initCards}
           className="px-3 py-1 rounded-lg bg-surface border border-hairline text-xs text-secondary hover:bg-subtle flex items-center gap-1 cursor-pointer"
         >
-          <RotateCcw size={14} /> Reset
+          <RotateCcw size={14} /> {t.reset}
         </button>
       </div>
 
@@ -484,7 +496,7 @@ const CardMemoryGame: React.FC<{
       </div>
 
       <p className="text-xs text-secondary">
-        Look Left / Right to traverse cards • Triple-Blink to flip.
+        {t.memoryHint}
       </p>
     </div>
   );
@@ -543,11 +555,13 @@ function chooseBotMove(board: Mark[]): number {
 }
 
 const TicTacToeGame: React.FC<{
+  lang: Language;
   focusedIndex: number;
   triggerSelect: boolean;
   onSelectHandled: () => void;
   activeItemCount: (count: number) => void;
-}> = ({ focusedIndex, triggerSelect, onSelectHandled, activeItemCount }) => {
+}> = ({ lang, focusedIndex, triggerSelect, onSelectHandled, activeItemCount }) => {
+  const t = TRANSLATIONS[lang].games;
   const [mode, setMode] = useState<OpponentMode>('bot');
   const [board, setBoard] = useState<Mark[]>(Array(9).fill(null));
   const [turn, setTurn] = useState<'X' | 'O'>('X');
@@ -639,7 +653,7 @@ const TicTacToeGame: React.FC<{
     onSelectHandled();
   }, [triggerSelect, focusedIndex, onSelectHandled]);
 
-  const opponentLabel = mode === 'bot' ? 'Bot (O)' : 'Caretaker (O)';
+  const opponentLabel = mode === 'bot' ? t.botO : t.caretakerO;
 
   return (
     <div className="flex flex-col items-center justify-center flex-1 gap-4">
@@ -654,7 +668,7 @@ const TicTacToeGame: React.FC<{
                 : 'bg-surface text-secondary border-hairline hover:bg-subtle'
             }`}
           >
-            <Bot size={14} /> vs Bot
+            <Bot size={14} /> {t.vsBot}
           </button>
           <button
             onClick={() => resetBoard('caretaker')}
@@ -664,7 +678,7 @@ const TicTacToeGame: React.FC<{
                 : 'bg-surface text-secondary border-hairline hover:bg-subtle'
             }`}
           >
-            <Users size={14} /> vs Caretaker
+            <Users size={14} /> {t.vsCaretaker}
           </button>
         </div>
 
@@ -672,32 +686,32 @@ const TicTacToeGame: React.FC<{
           onClick={() => resetBoard()}
           className="px-3 py-1.5 rounded-xl bg-surface border border-hairline text-xs text-secondary hover:bg-subtle flex items-center gap-1 cursor-pointer font-semibold"
         >
-          <RotateCcw size={14} /> New Round
+          <RotateCcw size={14} /> {t.newRound}
         </button>
       </div>
 
       {/* Score & Turn Status */}
       <div className="w-full max-w-[500px] p-3.5 rounded-2xl bg-surface border border-hairline flex items-center justify-between gap-2 text-xs md:text-sm">
         <div className="flex items-center gap-3 font-mono font-bold">
-          <span className="text-teal-700">Patient (X): {scores.x}</span>
+          <span className="text-teal-700">{t.patientX} {scores.x}</span>
           <span className="text-muted">•</span>
           <span className="text-blue-700">{opponentLabel}: {scores.o}</span>
           <span className="text-muted">•</span>
-          <span className="text-secondary">Draws: {scores.draws}</span>
+          <span className="text-secondary">{t.draws} {scores.draws}</span>
         </div>
 
         <div className="font-semibold">
           {winner ? (
             <span className={winner === 'X' ? 'text-emerald-700' : 'text-blue-700'}>
-              {winner === 'X' ? 'Patient Wins!' : mode === 'bot' ? 'Bot Wins!' : 'Caretaker Wins!'}
+              {winner === 'X' ? t.youWin : mode === 'bot' ? t.botWins : t.caretakerWins}
             </span>
           ) : isDraw ? (
-            <span className="text-amber-700">Draw Game</span>
+            <span className="text-amber-700">{t.drawGame}</span>
           ) : isBotThinking ? (
-            <span className="text-secondary">Bot thinking...</span>
+            <span className="text-secondary">{t.botThinking}</span>
           ) : (
             <span className={turn === 'X' ? 'text-teal-700' : 'text-blue-700'}>
-              Turn: {turn === 'X' ? 'Patient (X)' : opponentLabel}
+              {t.turn} {turn === 'X' ? t.youLabel : opponentLabel}
             </span>
           )}
         </div>
@@ -735,13 +749,13 @@ const TicTacToeGame: React.FC<{
           onClick={() => resetBoard()}
           className="px-6 py-2.5 rounded-xl bg-surface text-teal-800 border-2 font-bold text-sm flex items-center gap-2 cursor-pointer eye-focus-active"
         >
-          <RotateCcw size={16} /> Play Again (Triple-Blink)
+          <RotateCcw size={16} /> {t.playAgain}
         </button>
       ) : (
         <p className="text-xs text-secondary text-center">
           {mode === 'bot'
-            ? 'Look Left / Right to pick a square • Triple-Blink to place X.'
-            : 'Patient places X via eye gaze • Caretaker clicks or uses gaze for O.'}
+            ? t.tttBotHint
+            : t.tttCareHint}
         </p>
       )}
     </div>
